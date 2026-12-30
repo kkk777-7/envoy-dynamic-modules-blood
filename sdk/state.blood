@@ -1,0 +1,33 @@
+namespace envoysdk
+
+// Keeps each filter in std.hot between hooks. Envoy holds the handle as its module pointer.
+//
+// The box holds an Option so that destroy_filter can also free a filter that trapped: its value
+// is lost, and a handle whose value is taken out cannot be dropped.
+
+// Returns 0, which Envoy treats as a failure, if there is no filter or no free handle.
+pub fn create_filter<T: std.Storable>(move filter: Option<T>) -> u64 {
+    if filter is .None { return 0 }
+    match std.hot.try_box_new<Option<T>>(move filter) { .Ok(handle) => handle, .Err(_) => 0 }
+}
+
+// Takes the filter out, runs the hook and puts the filter back. A trap in the hook skips the
+// last step, so later hooks find no filter and stop the request.
+pub fn with_filter<T: std.Storable>(handle: u64, run: |mut T| -> HeadersStatus from { run }) -> u32 {
+    match std.hot.try_box_take<Option<T>>(handle) ?? .None {
+        .Some(taken) => {
+            let filter = taken
+            let status = run(mut filter).code()
+            let _ = std.hot.try_box_put<Option<T>>(handle, .Some(filter))
+            status
+        },
+        .None => HeadersStatus.StopIteration.code(),
+    }
+}
+
+pub fn destroy_filter<T: std.Storable>(handle: u64) {
+    if !std.hot.try_box_drop<Option<T>>(handle) {
+        let _ = std.hot.try_box_put<Option<T>>(handle, .None)
+        let _ = std.hot.try_box_drop<Option<T>>(handle)
+    }
+}

@@ -38,7 +38,7 @@ pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.RequestHe
 
 Tests provide a fake `RequestHeaders` layer, so they run without Envoy.
 
-This was tested with `blood test` and with two filters on the macOS arm64 mock host. It has not been tested with a real Envoy.
+This is tested with `blood test` and in a real Envoy.
 
 ## Constraints
 

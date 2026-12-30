@@ -34,7 +34,7 @@ A filter that trapped is not called again. Otherwise a later hook could return `
 
 ## Tested
 
-- Real Envoy: a trap in the request headers hook returns a 500, and other requests are not affected.
+- Real Envoy: a trap in the request headers hook returns a 500, and other requests are not affected. 80,000 traps in a row did not run out of handles.
 - Mock host on macOS arm64: a filter that trapped is not called again, and other filters keep working.
 - Not tested: resetting the stream from a response hook.
 

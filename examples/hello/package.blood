@@ -1,0 +1,5 @@
+Package {
+    name: "hello"
+    deps: [Dep { name: "envoysdk", allow_ffi: true }]
+    ffi: Ffi { symbols: ["blood_on_*", "envoy_dynamic_module_callback_*"] }
+}

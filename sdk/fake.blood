@@ -1,0 +1,8 @@
+namespace envoysdk
+
+// Layers for unit tests, which run without Envoy.
+
+// Accepts only the expected header.
+pub layer RequestHeaders.Expect(expected_key: str, expected_value: str): RequestHeaders {
+    fn set(key: str, value: str) -> bool { key == expected_key && value == expected_value }
+}

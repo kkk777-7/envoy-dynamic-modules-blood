@@ -1,0 +1,50 @@
+namespace e2efilters
+
+// Connects the filters in this package to the SDK. The shim calls the @export functions.
+
+pub enum Filter { Counter(Counter), Trap(Trap) }
+
+// Chooses a filter by the `filter_name` in the Envoy config. 0 rejects the config.
+@export("blood_on_config_new")
+pub fn hook_config_new(name: [u8]) -> u64 {
+    let filter_name = std.text.from_utf8_slice(name) ?? ""
+    if filter_name == "counter" { 1 } else if filter_name == "trap" { 2 } else { 0 }
+}
+
+// Creates the filter for one request.
+fn create(config: u64) -> Option<Filter> {
+    if config == 1 { .Some(Filter.Counter(Counter { n: std.cell.Cell.new(0u64) })) }
+    else if config == 2 { .Some(Filter.Trap(Trap { items: [] })) }
+    else { .None }
+}
+
+@export("blood_on_filter_new")
+pub fn hook_filter_new(config: u64) -> u64 { envoysdk.create_filter<Filter>(create(config)) }
+
+@export("blood_on_filter_destroy")
+pub fn hook_filter_destroy(filter: u64) { envoysdk.destroy_filter<Filter>(filter) }
+
+fn Counter.request_headers(f: view Counter, end: bool) -> envoysdk.HeadersStatus needs { envoysdk.RequestHeaders } {
+    provide { Counter.Filter(f) } { envoysdk.HttpFilter.on_request_headers(end) }
+}
+
+fn Trap.request_headers(f: Trap, end: bool) -> envoysdk.HeadersStatus needs { envoysdk.RequestHeaders } {
+    provide { Trap.Filter(f) } { envoysdk.HttpFilter.on_request_headers(end) }
+}
+
+fn dispatch_request_headers(f: view Filter, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.RequestHeaders } {
+    match f {
+        .Counter(c) => c.request_headers(end),
+        .Trap(t) => t.request_headers(end),
+    }
+}
+
+@export("blood_on_request_headers")
+pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
+    provide { std.Unsafe } {
+        provide { envoysdk.Envoy, envoysdk.RequestHeaders.Live(envoy) } {
+            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, end) }
+        }
+    }
+}

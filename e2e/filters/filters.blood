@@ -1,0 +1,23 @@
+namespace e2efilters
+
+// Filters that only the e2e test uses.
+
+// Reports how often its hook ran. The state is per request, so it always reports 1.
+pub struct Counter { n: std.cell.Cell<u64> }
+
+pub layer Counter.Filter(f: Counter): envoysdk.HttpFilter needs { envoysdk.RequestHeaders } {
+    fn on_request_headers(end: bool) -> envoysdk.HeadersStatus {
+        f.n.set(f.n.get() + 1)
+        if envoysdk.RequestHeaders.set("x-blood", "count-${f.n.get()}") { .Continue } else { .StopIteration }
+    }
+}
+
+// Traps in its hook, like a filter with a bug.
+pub struct Trap { items: Vec<u64> }
+
+pub layer Trap.Filter(f: Trap): envoysdk.HttpFilter needs { envoysdk.RequestHeaders } {
+    fn on_request_headers(end: bool) -> envoysdk.HeadersStatus {
+        let first = f.items[0]
+        if envoysdk.RequestHeaders.set("x-blood", "${first}") { .Continue } else { .StopIteration }
+    }
+}

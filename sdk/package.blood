@@ -1,0 +1,4 @@
+Package {
+    name: "envoysdk"
+    ffi: Ffi { symbols: ["envoy_dynamic_module_callback_*"] }
+}
