@@ -1,0 +1,24 @@
+namespace hello
+
+// Adds a request header.
+pub struct Hello { value: str }
+
+pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.RequestHeaders } {
+    fn on_request_headers(end: bool) -> envoysdk.HeadersStatus {
+        if envoysdk.RequestHeaders.set("x-blood", f.value) { .Continue } else { .StopIteration }
+    }
+}
+
+test "adds the header" {
+    let f = Hello { value: "hello" }
+    provide { envoysdk.RequestHeaders.Expect("x-blood", "hello"), Hello.Filter(f) } {
+        assert envoysdk.HttpFilter.on_request_headers(true) is .Continue
+    }
+}
+
+test "stops the request if Envoy refuses the header" {
+    let f = Hello { value: "other" }
+    provide { envoysdk.RequestHeaders.Expect("x-blood", "hello"), Hello.Filter(f) } {
+        assert envoysdk.HttpFilter.on_request_headers(true) is .StopIteration
+    }
+}

@@ -1,0 +1,13 @@
+namespace envoysdk
+
+// Hand-written subset of Envoy v1.40.2 source/extensions/dynamic_modules/abi/abi.h.
+// Envoy's opaque pointers are carried as u64.
+
+// envoy_dynamic_module_type_http_header_type_RequestHeader
+const REQUEST_HEADER: u32 = 0
+
+pub extern service Envoy {
+    // abi.h takes the key and the value as { ptr, length } structs. A slice crosses as (ptr, length),
+    // which the arm64 and x86-64 Linux ABIs pass in the same registers for this signature.
+    fn http_set_header(filter: u64, kind: u32, key: [u8], value: [u8]) -> bool = "envoy_dynamic_module_callback_http_set_header"
+}

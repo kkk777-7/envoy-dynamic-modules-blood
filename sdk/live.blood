@@ -1,0 +1,11 @@
+namespace envoysdk
+
+// Layers that call Envoy. `envoy` is the filter pointer that Envoy passed to the hook.
+
+pub layer RequestHeaders.Live(envoy: u64): RequestHeaders needs { Envoy } {
+    fn set(key: str, value: str) -> bool {
+        let k = std.bytes.of_str(key)
+        let v = std.bytes.of_str(value)
+        Envoy.http_set_header(envoy, REQUEST_HEADER, k, v)
+    }
+}

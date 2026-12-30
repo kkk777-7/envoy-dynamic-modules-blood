@@ -1,0 +1,43 @@
+namespace hello
+
+// Connects the filters in this package to the SDK. The shim calls the @export functions.
+
+pub enum Filter { Hello(Hello) }
+
+// Chooses a filter by the `filter_name` in the Envoy config. 0 rejects the config.
+@export("blood_on_config_new")
+pub fn hook_config_new(name: [u8]) -> u64 {
+    let filter_name = std.text.from_utf8_slice(name) ?? ""
+    if filter_name == "hello" { 1 } else { 0 }
+}
+
+// Creates the filter for one request.
+fn create(config: u64) -> Option<Filter> {
+    if config == 1 { .Some(Filter.Hello(Hello { value: "hello" })) } else { .None }
+}
+
+@export("blood_on_filter_new")
+pub fn hook_filter_new(config: u64) -> u64 { envoysdk.create_filter<Filter>(create(config)) }
+
+@export("blood_on_filter_destroy")
+pub fn hook_filter_destroy(filter: u64) { envoysdk.destroy_filter<Filter>(filter) }
+
+fn Hello.request_headers(f: Hello, end: bool) -> envoysdk.HeadersStatus needs { envoysdk.RequestHeaders } {
+    provide { Hello.Filter(f) } { envoysdk.HttpFilter.on_request_headers(end) }
+}
+
+fn dispatch_request_headers(f: view Filter, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.RequestHeaders } {
+    match f {
+        .Hello(h) => h.request_headers(end),
+    }
+}
+
+@export("blood_on_request_headers")
+pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
+    provide { std.Unsafe } {
+        provide { envoysdk.Envoy, envoysdk.RequestHeaders.Live(envoy) } {
+            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, end) }
+        }
+    }
+}

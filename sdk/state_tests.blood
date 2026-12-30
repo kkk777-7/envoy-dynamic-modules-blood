@@ -1,0 +1,45 @@
+namespace envoysdk
+
+struct Counter { n: u64, name: str }
+
+fn count(handle: u64, expected: u64) -> u32 {
+    with_filter<Counter>(handle) { c =>
+        c.n = c.n + 1
+        if c.n == expected { .Continue } else { .StopIteration }
+    }
+}
+
+test "state is kept between hooks" {
+    let handle = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    assert handle != 0
+    assert count(handle, 1) == 0
+    assert count(handle, 2) == 0
+    destroy_filter<Counter>(handle)
+}
+
+test "filters do not share state" {
+    let a = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    let b = create_filter<Counter>(.Some(Counter { n: 0, name: "b" }))
+    assert count(a, 1) == 0
+    assert count(b, 1) == 0
+    destroy_filter<Counter>(a)
+    destroy_filter<Counter>(b)
+}
+
+test "a missing filter is a failure" {
+    assert create_filter<Counter>(.None) == 0
+}
+
+test "a destroyed filter stops the request" {
+    let handle = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    destroy_filter<Counter>(handle)
+    assert count(handle, 1) == 1
+}
+
+test "a filter that was never put back can be destroyed" {
+    let handle = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    let _ = std.hot.try_box_take<Option<Counter>>(handle)
+    assert count(handle, 1) == 1
+    destroy_filter<Counter>(handle)
+    assert std.hot.try_box_claim<Option<Counter>>(handle) is .Invalid
+}

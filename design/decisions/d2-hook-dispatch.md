@@ -61,7 +61,7 @@ pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
 
 Forgetting a filter in the `match` is a compile error.
 
-This was tested with two filters on the macOS arm64 mock host: state stayed separate per request, and an unknown name returned `0`. It has not been tested with a real Envoy.
+This is tested with two filters in a real Envoy: state stays separate per request, and an unknown name rejects the configuration.
 
 ## Scope and when to revisit
 

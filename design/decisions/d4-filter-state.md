@@ -19,9 +19,11 @@ Envoy calls each hook separately, so a filter has to outlive the hook that creat
 |---|---|
 | `filter_new` | `try_box_new` stores it, and Envoy receives the handle as the module pointer |
 | Other hooks | `with_filter` takes it out, runs the hook and puts it back |
-| `filter_destroy` | `try_box_drop` frees it |
+| `filter_destroy` | `destroy_filter` frees it, also if the filter trapped |
 
 Taking the filter out also gives [D3](d3-trap-handling.md) its guarantee: after a trap the filter is never put back, so it is not called again.
+
+A handle whose value is taken out cannot be dropped, so a trap would leak its handle for good. SDK therefore stores an `Option`, and `destroy_filter` puts `.None` back before it drops the handle.
 
 ## Open: reentrancy
 
@@ -35,7 +37,6 @@ The first version only adds request headers, so users cannot trigger this yet.
 
 - A process can hold about 65,000 handles at once. Beyond that, `filter_new` returns null and Envoy fails that stream.
 - Blood has no garbage collector, so `filter_destroy` must free the handle.
-- Whether the handle of a filter that trapped can be freed is not tested.
 - Response hooks can run even if the request hooks never did.
 
 ## When to revisit
