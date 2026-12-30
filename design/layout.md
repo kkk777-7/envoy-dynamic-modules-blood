@@ -1,0 +1,76 @@
+# Directory layout and build
+
+## Proposed layout
+
+```text
+envoy-dynamic-modules-blood/
+├── workspace.blood
+├── sdk/                     # package envoysdk
+│   ├── package.blood
+│   ├── abi.blood            # extern service Envoy, types shared with C
+│   ├── http.blood           # public API: HeadersStatus, services HttpFilter and RequestHeaders, with_filter
+│   ├── live.blood           # layers that call Envoy
+│   └── fake.blood           # layers for tests
+├── shim/
+│   ├── http_filter.c        # entry points for Envoy, trap handling, empty hooks
+│   └── exports.map          # exports only envoy_dynamic_module_on_*
+├── examples/hello/          # example of user code
+│   ├── package.blood
+│   ├── hello.blood          # filter logic and tests
+│   └── hooks.blood          # connects hello.blood to the SDK
+├── e2e/                     # Dockerfile, envoy.yaml, run.sh
+└── design/
+```
+
+## Call flow
+
+```text
+Envoy
+  → shim/http_filter.c    envoy_dynamic_module_on_http_filter_request_headers
+  → hooks.blood           blood_on_request_headers (provides the layers)
+  → sdk/http.blood        with_filter (takes the state out)
+  → hooks.blood           dispatch_request_headers (picks the filter)
+  → hooks.blood           Hello.request_headers (provides the filter's layer)
+  → hello.blood           Hello.Filter layer, on_request_headers
+  → sdk/live.blood        RequestHeaders.set
+  → Envoy                 envoy_dynamic_module_callback_http_set_header
+```
+
+On the way back, `with_filter` puts the state back and `http_filter.c` checks for a trap.
+
+The other hooks manage the filter's lifetime (see [D4](decisions/d4-filter-state.md)):
+
+| Hook | What `hooks.blood` does |
+|---|---|
+| `config_new` | Chooses a filter by name |
+| `filter_new` | Creates the filter and stores it in `std.hot` |
+| `filter_destroy` | Frees it from `std.hot` |
+
+## Build
+
+```sh
+blood build hello --release --emit staticlib -o libhello.a
+clang -shared -fPIC -O2 -fuse-ld=lld -o libhello.so shim/http_filter.c \
+  -Wl,--whole-archive libhello.a -Wl,--no-whole-archive \
+  -Wl,--version-script=shim/exports.map -lpthread -lm -ldl
+```
+
+- Envoy's callbacks exist only in the Envoy binary, so the final link leaves them undefined.
+- The prototype used `clang-16`, `lld-16` and `llvm-16` on `debian:bookworm-slim`. Building the static library needs `llvm-ar`, so set `BLOOD_LLVM_BIN=/usr/lib/llvm-16/bin`.
+- Copy the `.so` into `envoyproxy/envoy:v1.40.2` and set `ENVOY_DYNAMIC_MODULES_SEARCH_PATH` to its directory. The file must be named `lib<name>.so`.
+- `ffi.symbols` in `package.blood` must list the `@export` names as well as the callbacks.
+- The user's package needs `allow_ffi: true` on its SDK dependency.
+
+## Tests
+
+| Level | Method | Checks |
+|---|---|---|
+| Unit | `blood test` with fake layers | Filter logic |
+| e2e | Envoy in Docker | ABI, linking, 500 on a trap |
+
+For e2e, the same Envoy runs a second listener without the filter as the upstream. Setting `%REQ(x-blood)%` in its `response_headers_to_add` shows which header the upstream received.
+
+## Open questions
+
+- How to ship `shim/` to users' builds. At first, refer to it by path inside this repository.
+- How users get the SDK once it is published. Blood has no central registry, so they would depend on a Git tag.
