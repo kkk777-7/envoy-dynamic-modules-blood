@@ -1,0 +1,5 @@
+.blood/
+.b2-*
+*.a
+*.so
+*.dylib
