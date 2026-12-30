@@ -34,25 +34,26 @@ pub enum Filter { Hello(Hello), Auth(Auth) }
 
 ```rust
 // One per filter and hook: provides the filter's layer (see D1).
-pub fn Hello.request_headers(f: view Hello, mut headers: envoysdk.Headers, end: bool) -> envoysdk.HeadersStatus
+pub fn Hello.request_headers(f: view Hello, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
     needs { envoysdk.HeaderOps } {
-    provide { Hello.Filter(f) } { envoysdk.HttpFilter.on_request_headers(mut headers, end) }
+    provide { Hello.Filter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
-fn dispatch_request_headers(f: view Filter, mut headers: envoysdk.Headers, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.HeaderOps } {
+// Needs whatever any of the filters needs. Auth also sends responses.
+fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
     match f {
-        .Hello(h) => h.request_headers(mut headers, end),
-        .Auth(a) => a.request_headers(mut headers, end),
+        .Hello(h) => h.request_headers(mut stream, end),
+        .Auth(a) => a.request_headers(mut stream, end),
     }
 }
 
 @export("blood_on_request_headers")
 pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
     provide { std.Unsafe } {
-        provide { envoysdk.Envoy, envoysdk.HeaderOps.Live() } {
-            let headers = envoysdk.Headers.new(envoy)
-            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut headers, end) }
+        provide { envoysdk.Envoy, envoysdk.HeaderOps.Live(), envoysdk.ReplyOps.Live() } {
+            let stream = envoysdk.Stream.new(envoy)
+            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
         }
     }
 }

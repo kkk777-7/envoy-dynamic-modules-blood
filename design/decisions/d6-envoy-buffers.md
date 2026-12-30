@@ -1,6 +1,6 @@
 # D6. How to expose Envoy's buffers
 
-**Decided (2026-12-31)**: SDK lends header values without copying them. Headers are `struct` that is passed to the hook, so the compiler rejects a value that is used after a setter.
+**Decided (2026-12-31)**: SDK lends header values without copying them. They come from `Stream`, a `struct` that is passed to the hook, so the compiler rejects a value that is used after a setter.
 
 This is not implemented in the SDK yet.
 
@@ -13,33 +13,34 @@ Go SDK returns `UnsafeEnvoyBuffer` and leaves this to the user. Rust SDK returns
 - An operation of `service` has no receiver, so there is nothing for the value to borrow from.
 - A function of `struct` takes the `struct` as a parameter, and its result can borrow from it.
 
-Copying every value would also be safe, and would keep the headers a `service`. But changing to `struct` later would break every filter, and users can still copy with `to_vec`.
+Copying every value would also be safe, and would allow the headers to be a `service`. But changing to `struct` later would break every filter, and users can still copy with `to_vec`.
 
 ## Shape
 
 ```rust
-pub struct Headers { priv envoy: u64, priv epoch: u64 }
-pub struct HeaderValue { priv owner: view Headers, priv buffer: EnvoyBuffer }
+pub struct Stream { priv envoy: u64, priv epoch: u64 }
+pub struct HeaderValue { priv owner: view Stream, priv buffer: EnvoyBuffer }
 
-pub fn Headers.get(h: view Headers, key: str) -> Option<HeaderValue> needs { HeaderOps }
-pub fn Headers.set(mut h: Headers, key: str, value: str) -> bool needs { HeaderOps }
+pub fn Stream.get_request_header(s: view Stream, key: str) -> Option<HeaderValue> needs { HeaderOps }
+pub fn Stream.set_request_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps }
+pub fn Stream.send_response(mut s: Stream, status: u32, body: str) needs { ReplyOps }
 
 pub fn HeaderValue.len(v: view HeaderValue) -> u64
 pub fn HeaderValue.equals(v: view HeaderValue, other: str) -> bool needs { HeaderOps }
 pub fn HeaderValue.to_vec(v: view HeaderValue) -> Vec<u8> needs { HeaderOps }
 ```
 
-- `owner` keeps `Headers` borrowed for as long as the value is in use.
-- `HeaderOps` is a small `service` behind `Headers`. It has a layer that calls Envoy and a fake one for tests, and shows in `needs` that a filter touches headers.
+- `owner` keeps `Stream` borrowed for as long as the value is in use.
+- `HeaderOps` and `ReplyOps` are small services behind `Stream`. Each has a layer that calls Envoy and a fake one for tests, and `needs` shows whether a filter touches headers or sends responses.
 - Values are bytes, because Envoy does not guarantee UTF-8.
 - A missing header is `.None`, and an empty one is a value of length 0.
 
 ## Constraints
 
-- Every setter must change a field of `Headers`. Blood checks what a function really writes, not that it takes `mut`, and Envoy changes the header where Blood cannot see it. `set` therefore increments `epoch`. Without this, a stale value compiles.
-- Any later operation that makes values invalid must also go through `Headers`.
+- Every setter must change a field of `Stream`. Blood checks what a function really writes, not that it takes `mut`, and Envoy changes the header where Blood cannot see it. `set_request_header` therefore increments `epoch`. Without this, a stale value compiles.
+- Any operation that may make values invalid must also go through `Stream`. `send_response` does, because it is not known whether values stay valid after it.
 - Blood 0.0.26 cannot turn a raw pointer into `[u8]` outside its standard library. Users only get the operations that SDK provides, or a copy.
-- `get` returns the first value of a header. A filter that checks credentials must not ignore the others, so reading all values has to be added.
+- `get_request_header` returns the first value of a header. A filter that checks credentials must not ignore the others, so reading all values has to be added.
 
 ## Tested
 
@@ -47,8 +48,8 @@ A prototype in a real Envoy on Linux arm64 read values that were correct, wrong,
 
 These are compile errors:
 
-- Using a value after `set`
-- Returning a value from the function that owns its `Headers`
+- Using a value after `set_request_header` or `send_response`
+- Returning a value from the function that owns its `Stream`
 
 ## When to revisit
 
