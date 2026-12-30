@@ -6,7 +6,7 @@
 
 Go SDK reads `abi.h` through cgo, and Rust SDK checks in bindings generated from it. The official guide for Blood 0.0.26 describes no way to read a C header, so SDK would need its own generator.
 
-`abi.h` in Envoy v1.40.2 declares 205 hooks and 781 callbacks, but the [initial scope](d8-initial-scope.md) needs only a few callbacks. A generator would be more work than the definitions themselves.
+`abi.h` in Envoy v1.40.2 declares 205 hooks and 781 callbacks, but SDK needs only a few callbacks at first: reading and changing request headers, sending a response and logging. A generator would be more work than the definitions themselves.
 
 ## What checks the definitions
 
