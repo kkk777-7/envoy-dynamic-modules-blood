@@ -1,8 +1,6 @@
 # D4. Filter state and reentrancy
 
-**Decided (2026-12-30)**: users keep state in the fields of their filter. SDK stores the filter in `std.hot` and gives Envoy its handle.
-
-How to handle reentrancy is open. It will be decided together with `send_response`.
+**Decided (2026-12-30)**: users keep state in the fields of their filter. SDK stores the filter in `std.hot` and gives Envoy its handle. `send_response` calls Envoy directly from the hook.
 
 ## Why
 
@@ -25,13 +23,18 @@ Taking the filter out also gives [D3](d3-trap-handling.md) its guarantee: after 
 
 A handle whose value is taken out cannot be dropped, so a trap would leak its handle for good. SDK therefore stores an `Option`, and `destroy_filter` puts `.None` back before it drops the handle.
 
-## Open: reentrancy
+## Reentrancy
 
-Some callbacks, such as `send_response`, make Envoy call another hook of the same filter before the current one returns. The filter is still taken out, so the inner hook cannot reach it, and `with_filter` returns `StopIteration`. That may stall the response that the filter just sent.
+While a hook runs, the filter is taken out. If Envoy called another hook of the same filter before the first one returned, the inner hook would not find it, and `with_filter` would stop the request.
 
-The candidate is to defer: record the call, put the filter back, then let SDK run the real `send_response`. The callbacks that cause reentrancy still need to be listed.
+`send_response` does not cause this. Envoy v1.40.2 skips the response hooks of the filter that sent the response, to avoid reentering the module. SDK can therefore call Envoy directly, as Go and Rust SDKs do, and does not need to defer the call until the filter is put back.
 
-The first version only adds request headers, so users cannot trigger this yet.
+This was tested in a real Envoy on Linux arm64. A prototype that sent a 401 from the request headers hook answered 70,000 requests without a trap, and none of the ones checked reached the upstream. That was also the case when the hook returned `Continue` afterwards.
+
+Other callbacks have to be checked before SDK adds them:
+
+- The optional `local_reply` hook does run inside `send_response`. The shim does not export it.
+- `continue_decoding` and `continue_encoding` resume the filter chain from inside the call. Whether they can call the same filter again is not tested.
 
 ## Constraints
 
