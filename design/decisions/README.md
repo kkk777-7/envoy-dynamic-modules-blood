@@ -8,3 +8,4 @@
 | D4 | [Filter state and reentrancy](d4-filter-state.md) | State lives in the filter's fields, and SDK stores the filter in `std.hot`. `send_response` calls Envoy directly |
 | D5 | [Sharing the config](d5-config-sharing.md) | The config is parsed once, and each filter copies the fields it needs when it is created |
 | D6 | [How to expose Envoy's buffers](d6-envoy-buffers.md) | `Stream` is `struct` that lends header values without copying, and the compiler rejects stale ones |
+| D7 | [Where the ABI definitions come from](d7-abi-definitions.md) | Written by hand, only for what SDK uses. The e2e test must call every callback |
