@@ -70,5 +70,5 @@ This is tested with two filters in a real Envoy: state stays separate per reques
 - One `.so` can hold several filters from the start. A module with one filter uses the same shape, with one variant.
 - Dispatch code grows with the number of filters times the number of hooks. Users copy it from the example at first. Consider generating it with a tool once the hooks are stable.
 - Whether `@derive` can generate the `@export` functions is not tested. If it can, it could replace that tool.
-- What `config_new` returns depends on [D5](d5-config-sharing.md). The prototype returned a number for each filter and ignored the configuration.
+- `config_new` returns a handle to the parsed config, as decided in [D5](d5-config-sharing.md). The prototype returned a number for each filter and ignored the configuration.
 - If Blood gains `dyn`, it could replace the `enum`. The entry points stay in the user's package as long as the limits on globals and `@export` remain.
