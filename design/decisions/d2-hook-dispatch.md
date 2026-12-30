@@ -34,24 +34,26 @@ pub enum Filter { Hello(Hello), Auth(Auth) }
 
 ```rust
 // One per filter and hook: provides the filter's layer (see D1).
-pub fn Hello.request_headers(f: view Hello, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.RequestHeaders } {
-    provide { Hello.Filter(f) } { envoysdk.HttpFilter.on_request_headers(end) }
+pub fn Hello.request_headers(f: view Hello, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.HeaderOps } {
+    provide { Hello.Filter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
-fn dispatch_request_headers(f: view Filter, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.RequestHeaders } {
+// Needs whatever any of the filters needs. Auth also sends responses.
+fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
     match f {
-        .Hello(h) => h.request_headers(end),
-        .Auth(a) => a.request_headers(end),
+        .Hello(h) => h.request_headers(mut stream, end),
+        .Auth(a) => a.request_headers(mut stream, end),
     }
 }
 
 @export("blood_on_request_headers")
 pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
     provide { std.Unsafe } {
-        provide { envoysdk.Envoy, envoysdk.RequestHeaders.Live(envoy) } {
-            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, end) }
+        provide { envoysdk.Envoy, envoysdk.HeaderOps.Live(), envoysdk.ReplyOps.Live() } {
+            let stream = envoysdk.Stream.new(envoy)
+            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
         }
     }
 }
@@ -68,5 +70,5 @@ This is tested with two filters in a real Envoy: state stays separate per reques
 - One `.so` can hold several filters from the start. A module with one filter uses the same shape, with one variant.
 - Dispatch code grows with the number of filters times the number of hooks. Users copy it from the example at first. Consider generating it with a tool once the hooks are stable.
 - Whether `@derive` can generate the `@export` functions is not tested. If it can, it could replace that tool.
-- What `config_new` returns depends on [D5](d5-config-sharing.md). The prototype returned a number for each filter and ignored the configuration.
+- `config_new` returns a handle to the parsed config, as decided in [D5](d5-config-sharing.md). The prototype returned a number for each filter and ignored the configuration.
 - If Blood gains `dyn`, it could replace the `enum`. The entry points stay in the user's package as long as the limits on globals and `@export` remain.

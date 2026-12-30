@@ -18,8 +18,8 @@ SDK declares the hooks.
 
 ```rust
 pub service HttpFilter {
-    fn on_request_headers(end: bool) -> HeadersStatus { .Continue }
-    fn on_response_headers(end: bool) -> HeadersStatus { .Continue }
+    fn on_request_headers(mut stream: Stream, end: bool) -> HeadersStatus { .Continue }
+    fn on_response_headers(mut stream: Stream, end: bool) -> HeadersStatus { .Continue }
 }
 ```
 
@@ -28,15 +28,15 @@ The user writes the state and the layer.
 ```rust
 pub struct Hello { seen: std.cell.Cell<u64> }
 
-pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.RequestHeaders } {
-    fn on_request_headers(end: bool) -> envoysdk.HeadersStatus {
+pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
+    fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         f.seen.set(f.seen.get() + 1)
-        if envoysdk.RequestHeaders.set("x-blood", "hello") { .Continue } else { .StopIteration }
+        if stream.set_request_header("x-blood", "hello") { .Continue } else { .StopIteration }
     }
 }
 ```
 
-Tests provide a fake `RequestHeaders` layer, so they run without Envoy.
+`Stream` is `struct` that holds everything a filter can do to the request, as `envoy_filter` does in Rust SDK. It is not a `service`, so that it can lend header values (see [D6](d6-envoy-buffers.md)). Tests provide a fake `HeaderOps` layer, so they run without Envoy.
 
 This is tested with `blood test` and in a real Envoy.
 

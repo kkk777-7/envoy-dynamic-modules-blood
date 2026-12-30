@@ -77,7 +77,6 @@ Run `blood test` for the unit tests and `e2e/run.sh` for e2e.
 
 For e2e, the same Envoy runs another listener without a filter as the upstream. Setting `%REQ(x-blood)%` in its `response_headers_to_add` shows which header the upstream received.
 
-## Open questions
+## Use outside this repository
 
-- How to ship `shim/` to users' builds. At first, refer to it by path inside this repository.
-- How users get the SDK once it is published. Blood has no central registry, so they would depend on a Git tag.
+See [D8](decisions/d8-distribution.md).
