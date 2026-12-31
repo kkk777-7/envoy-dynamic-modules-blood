@@ -28,7 +28,7 @@ The user writes the state and the layer.
 ```rust
 pub struct Hello { seen: std.cell.Cell<u64> }
 
-pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
+pub layer Hello.HttpFilter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         f.seen.set(f.seen.get() + 1)
         if stream.set_request_header("x-blood", "hello") { .Continue } else { .StopIteration }

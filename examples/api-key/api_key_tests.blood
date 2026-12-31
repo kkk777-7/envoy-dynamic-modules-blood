@@ -9,7 +9,7 @@ fn run(headers: [(str, str)]) -> (envoysdk.HeadersStatus, envoysdk.testing.FakeS
         envoysdk.testing.FakeHeaderOps(fake),
         envoysdk.testing.FakeReplyOps(fake),
         envoysdk.testing.FakeLogOps(fake),
-        ApiKey.Filter(f),
+        ApiKey.HttpFilter(f),
     } {
         (envoysdk.HttpFilter.on_request_headers(mut stream, true), fake)
     }

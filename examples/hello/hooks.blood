@@ -42,7 +42,7 @@ pub fn hook_filter_destroy(filter: u64) { envoysdk.abi.destroy_filter<Filter>(fi
 
 fn Hello.request_headers(f: Hello, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
     needs { envoysdk.HeaderOps } {
-    provide { Hello.Filter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
+    provide { Hello.HttpFilter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
 fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus

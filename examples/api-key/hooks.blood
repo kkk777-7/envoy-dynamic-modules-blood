@@ -46,7 +46,7 @@ pub fn hook_filter_destroy(filter: u64) { envoysdk.abi.destroy_filter<Filter>(fi
 
 fn ApiKey.request_headers(f: ApiKey, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
     needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.LogOps } {
-    provide { ApiKey.Filter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
+    provide { ApiKey.HttpFilter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
 fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
