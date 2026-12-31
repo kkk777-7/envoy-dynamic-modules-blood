@@ -9,6 +9,7 @@ envoy-dynamic-modules-blood/
 │   ├── package.blood
 │   ├── http.blood           # the hooks: HeadersStatus, service HttpFilter
 │   ├── stream.blood         # what a filter can do: Stream, HeaderValue, services HeaderOps and ReplyOps
+│   ├── log.blood            # log, LogLevel, service LogOps
 │   ├── testing/
 │   │   └── fake.blood       # a request in memory, and the layers that use it
 │   └── abi/
@@ -24,6 +25,7 @@ envoy-dynamic-modules-blood/
 │   ├── package.blood
 │   ├── hello.blood          # filter logic and tests
 │   └── hooks.blood          # connects hello.blood to the SDK
+├── examples/api-key/        # a filter that also sends responses and logs
 ├── e2e/                     # Dockerfile, envoy.yaml, run.sh
 │   └── filters/             # filters that only the e2e test uses, including one that traps
 └── design/

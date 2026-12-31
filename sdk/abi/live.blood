@@ -37,3 +37,14 @@ pub layer LiveReplyOps(): envoysdk.ReplyOps needs { Envoy } {
         Envoy.http_send_response(envoy, status, 0, 0, std.bytes.of_str(body), std.bytes.of_str("blood_filter"))
     }
 }
+
+pub layer LiveLogOps(): envoysdk.LogOps needs { Envoy } {
+    fn write(level: envoysdk.LogLevel, message: str) {
+        Envoy.log(log_level_code(level), std.bytes.of_str(message), std.bytes.of_str(""), 0)
+    }
+}
+
+// The values of envoy_dynamic_module_type_log_level.
+priv fn log_level_code(level: envoysdk.LogLevel) -> u32 {
+    match level { .Trace => 0, .Debug => 1, .Info => 2, .Warn => 3, .Error => 4, .Critical => 5 }
+}

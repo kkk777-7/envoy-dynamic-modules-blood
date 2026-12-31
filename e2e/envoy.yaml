@@ -148,7 +148,32 @@ static_resources:
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
-    # The upstream has no Blood filter. It reports the x-blood request header it received.
+    - name: api-key
+      address: { socket_address: { address: 0.0.0.0, port_value: 10006 } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: api-key
+                route_config:
+                  virtual_hosts:
+                    - name: api-key
+                      domains: ["*"]
+                      routes:
+                        - match: { prefix: "/" }
+                          route: { cluster: upstream }
+                http_filters:
+                  - name: api-key
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.dynamic_modules.v3.DynamicModuleFilter
+                      dynamic_module_config: { name: apikey }
+                      filter_name: api-key
+                      filter_config: { "@type": type.googleapis.com/google.protobuf.StringValue, value: secret }
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+    # The upstream has no Blood filter. It reports the x-blood and x-api-key request headers it received.
     - name: upstream
       address: { socket_address: { address: 127.0.0.1, port_value: 10010 } }
       filter_chains:
@@ -166,6 +191,7 @@ static_resources:
                           direct_response: { status: 200, body: { inline_string: "ok\n" } }
                           response_headers_to_add:
                             - header: { key: x-upstream-saw, value: "%REQ(x-blood)%" }
+                            - header: { key: x-upstream-key, value: "key:%REQ(x-api-key)%" }
                 http_filters:
                   - name: envoy.filters.http.router
                     typed_config:

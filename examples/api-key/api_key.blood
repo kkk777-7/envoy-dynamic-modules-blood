@@ -1,0 +1,41 @@
+namespace apikey
+
+// The `filter_config` in the Envoy config is the API key itself.
+pub struct ApiKeyConfig { key: str }
+
+// Returns .None, which rejects the config, if the key is empty or not UTF-8.
+pub fn ApiKeyConfig.parse(config: [u8]) -> Option<ApiKeyConfig> needs { envoysdk.LogOps } {
+    let key = std.text.from_utf8_slice(config) ?? ""
+    if key.len() == 0 {
+        envoysdk.log(.Error, "api-key: filter_config must be the API key")
+        return .None
+    }
+    .Some(ApiKeyConfig { key: key.clone() })
+}
+
+// Lets a request through only if its x-api-key header has the configured key.
+pub struct ApiKey { key: str }
+
+pub fn ApiKey.new(c: ApiKeyConfig) -> ApiKey { ApiKey { key: c.key.clone() } }
+
+pub layer ApiKey.Filter(f: ApiKey): envoysdk.HttpFilter
+    needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.LogOps } {
+    fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
+        if !f.allows(stream) {
+            envoysdk.log(.Info, "api-key: denied a request")
+            stream.send_response(401, "unauthorized\n")
+            return .StopIteration
+        }
+        // The upstream does not need the key.
+        let _ = stream.remove_request_header("x-api-key")
+        .Continue
+    }
+}
+
+// Denies a repeated header, because the upstream or another filter could read a different value.
+fn ApiKey.allows(f: ApiKey, stream: view envoysdk.Stream) -> bool needs { envoysdk.HeaderOps } {
+    let values = stream.get_request_header_values("x-api-key")
+    if values.len() != 1 { return false }
+    // Unlike equals, ct_eq does not return earlier for a key that differs earlier.
+    std.crypto.ct_eq(values[0].to_vec(), std.bytes.of_str(f.key))
+}

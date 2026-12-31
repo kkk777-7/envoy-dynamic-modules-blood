@@ -1,0 +1,12 @@
+namespace envoysdk
+
+@derive(Copy, Eq)
+pub enum LogLevel { Trace, Debug, Info, Warn, Error, Critical }
+
+// Writes to Envoy's log under the id `dynamic_modules`, if Envoy's log level allows it.
+pub fn log(level: LogLevel, message: str) needs { LogOps } { LogOps.write(level, message) }
+
+// The operation behind log. Filters list it in `needs`, but call log instead.
+pub service LogOps {
+    fn write(level: LogLevel, message: str)
+}

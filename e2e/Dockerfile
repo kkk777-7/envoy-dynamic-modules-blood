@@ -14,7 +14,7 @@ COPY . .
 # `--emit cdylib` rejects Envoy's callbacks, which exist only in the Envoy binary. Build an archive
 # and link it here, where they may stay undefined.
 # This is one RUN because blood cannot reuse a cache from an earlier image layer.
-RUN blood check && blood test && mkdir /modules && for package in hello e2efilters; do \
+RUN blood check && blood test && mkdir /modules && for package in hello apikey e2efilters; do \
         mkdir -p "build/$package" \
         && blood build "$package" --release --emit staticlib \
             --emit-header "build/$package/blood_hooks.h" -o "build/$package/filter.a" \

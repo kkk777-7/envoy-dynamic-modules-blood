@@ -1,0 +1,48 @@
+namespace apikey
+
+// Runs the filter with the key "secret" on a request with these headers.
+fn run(headers: [(str, str)]) -> (envoysdk.HeadersStatus, envoysdk.testing.FakeStream) {
+    let fake = envoysdk.testing.FakeStream.new(headers)
+    let stream = envoysdk.Stream.new(0)
+    let f = ApiKey { key: "secret" }
+    provide {
+        envoysdk.testing.FakeHeaderOps(fake),
+        envoysdk.testing.FakeReplyOps(fake),
+        envoysdk.testing.FakeLogOps(fake),
+        ApiKey.Filter(f),
+    } {
+        (envoysdk.HttpFilter.on_request_headers(mut stream, true), fake)
+    }
+}
+
+fn denied(headers: [(str, str)]) -> bool {
+    let (status, fake) = run(headers)
+    status is .StopIteration && fake.response() == .Some((401, "unauthorized\n")) && fake.logs().len() == 1
+}
+
+test "the right key is let through and removed" {
+    let (status, fake) = run([("x-api-key", "secret"), ("x-other", "a")])
+    assert status is .Continue
+    assert fake.response() is .None
+    assert fake.request_header("x-api-key").len() == 0
+    assert fake.request_header("x-other") == ["a"]
+}
+
+test "other keys are denied" {
+    assert denied([])
+    assert denied([("x-api-key", "")])
+    assert denied([("x-api-key", "wrong!")])
+    assert denied([("x-api-key", "secret2")])
+    assert denied([("x-api-key", "secre")])
+}
+
+test "a repeated header is denied, even with the right key" {
+    assert denied([("x-api-key", "secret"), ("x-api-key", "wrong")])
+    assert denied([("x-api-key", "secret"), ("x-api-key", "secret")])
+}
+
+test "an empty config is rejected with a log" {
+    let fake = envoysdk.testing.FakeStream.new([])
+    provide { envoysdk.testing.FakeLogOps(fake) } { assert ApiKeyConfig.parse([]) is .None }
+    assert fake.logs().len() == 1
+}

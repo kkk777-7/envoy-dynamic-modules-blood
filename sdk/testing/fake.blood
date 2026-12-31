@@ -2,7 +2,11 @@ namespace envoysdk.testing
 
 // Layers for unit tests, which run without Envoy.
 
-priv struct FakeState { headers: Vec<(str, str)>, response: Option<(u32, str)> }
+priv struct FakeState {
+    headers: Vec<(str, str)>,
+    response: Option<(u32, str)>,
+    logs: Vec<(envoysdk.LogLevel, str)>,
+}
 
 // A request in memory. Write header names in lower case, because the fake compares them as they are.
 //
@@ -11,7 +15,8 @@ priv struct FakeState { headers: Vec<(str, str)>, response: Option<(u32, str)> }
 pub struct FakeStream { priv state: u64 }
 
 pub fn FakeStream.new(headers: [(str, str)]) -> FakeStream {
-    FakeStream { state: std.hot.box_new<FakeState>(FakeState { headers: headers.to_vec(), response: .None }) }
+    let state = FakeState { headers: headers.to_vec(), response: .None, logs: [] }
+    FakeStream { state: std.hot.box_new<FakeState>(move state) }
 }
 
 // The values of a request header after the filter ran.
@@ -22,6 +27,11 @@ pub fn FakeStream.request_header(f: FakeStream, key: str) -> Vec<str> {
 // The status and body that the filter sent, if any.
 pub fn FakeStream.response(f: FakeStream) -> Option<(u32, str)> {
     std.hot.with_box<FakeState, Option<(u32, str)>>(f.state, |s: FakeState| -> Option<(u32, str)> { s.response.clone() })
+}
+
+// The messages that the filter logged, in order.
+pub fn FakeStream.logs(f: FakeStream) -> Vec<(envoysdk.LogLevel, str)> {
+    std.hot.with_box<FakeState, Vec<(envoysdk.LogLevel, str)>>(f.state, |s: FakeState| -> Vec<(envoysdk.LogLevel, str)> { s.logs.clone() })
 }
 
 priv fn FakeState.values(s: FakeState, key: str) -> Vec<str> {
@@ -75,5 +85,11 @@ pub layer FakeHeaderOps(f: FakeStream): envoysdk.HeaderOps {
 pub layer FakeReplyOps(f: FakeStream): envoysdk.ReplyOps {
     fn send(envoy: u64, status: u32, body: str) {
         std.hot.with_box_mut<FakeState, ()>(f.state, |mut s: FakeState| -> () { s.response = .Some((status, body.clone())) })
+    }
+}
+
+pub layer FakeLogOps(f: FakeStream): envoysdk.LogOps {
+    fn write(level: envoysdk.LogLevel, message: str) {
+        std.hot.with_box_mut<FakeState, ()>(f.state, |mut s: FakeState| -> () { s.logs.push((level, message.clone())) })
     }
 }
