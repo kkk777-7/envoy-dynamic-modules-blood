@@ -1,6 +1,6 @@
 namespace envoysdk
 
-// What users see: the hooks a filter can implement and the operations it can use.
+// The hooks that a filter can implement.
 
 @derive(Copy)
 pub enum HeadersStatus { Continue, StopIteration }
@@ -12,10 +12,5 @@ fn HeadersStatus.code(s: HeadersStatus) -> u32 {
 
 // Implemented by a filter with a layer. A hook that the layer leaves out keeps its default.
 pub service HttpFilter {
-    fn on_request_headers(end: bool) -> HeadersStatus { .Continue }
-}
-
-pub service RequestHeaders {
-    // Replaces the header, or adds it. Returns false if Envoy refused.
-    fn set(key: str, value: str) -> bool
+    fn on_request_headers(mut stream: Stream, end: bool) -> HeadersStatus { .Continue }
 }

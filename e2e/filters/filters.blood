@@ -5,19 +5,59 @@ namespace e2efilters
 // Reports how often its hook ran. The state is per request, so it always reports 1.
 pub struct Counter { n: std.cell.Cell<u64> }
 
-pub layer Counter.Filter(f: Counter): envoysdk.HttpFilter needs { envoysdk.RequestHeaders } {
-    fn on_request_headers(end: bool) -> envoysdk.HeadersStatus {
+pub layer Counter.Filter(f: Counter): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
+    fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         f.n.set(f.n.get() + 1)
-        if envoysdk.RequestHeaders.set("x-blood", "count-${f.n.get()}") { .Continue } else { .StopIteration }
+        if stream.set_request_header("x-blood", "count-${f.n.get()}") { .Continue } else { .StopIteration }
     }
 }
 
 // Traps in its hook, like a filter with a bug.
 pub struct Trap { items: Vec<u64> }
 
-pub layer Trap.Filter(f: Trap): envoysdk.HttpFilter needs { envoysdk.RequestHeaders } {
-    fn on_request_headers(end: bool) -> envoysdk.HeadersStatus {
+pub layer Trap.Filter(f: Trap): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
+    fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         let first = f.items[0]
-        if envoysdk.RequestHeaders.set("x-blood", "${first}") { .Continue } else { .StopIteration }
+        if stream.set_request_header("x-blood", "${first}") { .Continue } else { .StopIteration }
+    }
+}
+
+// Calls the operation of Stream that the x-probe header names, so that the test covers every callback.
+@derive(Copy)
+pub struct Probe {}
+
+fn text(v: view envoysdk.HeaderValue) -> str needs { envoysdk.HeaderOps } {
+    std.text.from_utf8_slice(v.to_vec()) ?? "not utf-8"
+}
+
+fn read(stream: view envoysdk.Stream) -> str needs { envoysdk.HeaderOps } {
+    let first = match stream.get_request_header("x-in") {
+        .Some(v) => "${v.len()}:${text(v)}:${v.equals("one")}",
+        .None => "missing",
+    }
+    let all = ""
+    for v in stream.get_request_header_values("x-in") { all = "${all}[${text(v)}]" }
+    "${first} ${all}"
+}
+
+pub layer Probe.Filter(f: Probe): envoysdk.HttpFilter needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
+    fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
+        let probe = match stream.get_request_header("x-probe") { .Some(v) => text(v), .None => "" }
+        if probe == "read" {
+            let seen = read(stream)
+            let _ = stream.set_request_header("x-blood", seen)
+        } else if probe == "set-empty" {
+            let _ = stream.set_request_header("x-in", "")
+            let seen = read(stream)
+            let _ = stream.set_request_header("x-blood", seen)
+        } else if probe == "remove" {
+            let _ = stream.remove_request_header("x-in")
+            let seen = read(stream)
+            let _ = stream.set_request_header("x-blood", seen)
+        } else if probe == "respond" {
+            stream.send_response(403, "denied")
+            return .StopIteration
+        }
+        .Continue
     }
 }

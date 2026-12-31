@@ -1,11 +1,39 @@
 namespace envoysdk
 
-// Layers that call Envoy. `envoy` is the filter pointer that Envoy passed to the hook.
+// Layers that call Envoy.
 
-pub layer RequestHeaders.Live(envoy: u64): RequestHeaders needs { Envoy } {
-    fn set(key: str, value: str) -> bool {
-        let k = std.bytes.of_str(key)
-        let v = std.bytes.of_str(value)
-        Envoy.http_set_header(envoy, REQUEST_HEADER, k, v)
+pub layer HeaderOps.Live(): HeaderOps needs { Envoy } {
+    fn count(envoy: u64, key: str) -> u64 {
+        let buffer = EnvoyBuffer { ptr: 0, len: 0 }
+        let count = 0u64
+        let _ = Envoy.http_get_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), mut buffer, 0, mut count)
+        count
+    }
+    fn get(envoy: u64, key: str, index: u64) -> Option<EnvoyBuffer> {
+        let buffer = EnvoyBuffer { ptr: 0, len: 0 }
+        let count = 0u64
+        let found = Envoy.http_get_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), mut buffer, index, mut count)
+        if found { .Some(buffer) } else { .None }
+    }
+    fn set(envoy: u64, key: str, value: str) -> bool {
+        Envoy.http_set_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), std.bytes.of_str(value))
+    }
+    fn remove(envoy: u64, key: str) -> bool {
+        Envoy.http_set_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), std.bytes.of_str(""))
+    }
+    fn equals(buffer: EnvoyBuffer, other: str) -> bool {
+        if buffer.len != other.len() { return false }
+        buffer.len == 0 || Envoy.memcmp(buffer.ptr, std.bytes.of_str(other), buffer.len) == 0
+    }
+    fn copy(buffer: EnvoyBuffer) -> Vec<u8> {
+        let out = Vec.filled<u8>(buffer.len, 0u8)
+        if buffer.len != 0 { let _ = Envoy.memcpy(mut out, buffer.ptr, buffer.len) }
+        out
+    }
+}
+
+pub layer ReplyOps.Live(): ReplyOps needs { Envoy } {
+    fn send(envoy: u64, status: u32, body: str) {
+        Envoy.http_send_response(envoy, status, 0, 0, std.bytes.of_str(body), std.bytes.of_str("blood_filter"))
     }
 }
