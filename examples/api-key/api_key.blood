@@ -18,7 +18,7 @@ pub struct ApiKey { key: str }
 
 pub fn ApiKey.new(c: ApiKeyConfig) -> ApiKey { ApiKey { key: c.key.clone() } }
 
-pub layer ApiKey.Filter(f: ApiKey): envoysdk.HttpFilter
+pub layer ApiKey.HttpFilter(f: ApiKey): envoysdk.HttpFilter
     needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.LogOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         if !f.allows(stream) {

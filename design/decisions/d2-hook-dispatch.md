@@ -36,7 +36,7 @@ pub enum Filter { Hello(Hello), Auth(Auth) }
 // One per filter and hook: provides the filter's layer (see D1).
 pub fn Hello.request_headers(f: view Hello, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
     needs { envoysdk.HeaderOps } {
-    provide { Hello.Filter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
+    provide { Hello.HttpFilter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
 // Needs whatever any of the filters needs. Auth also sends responses.

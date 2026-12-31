@@ -50,7 +50,7 @@ Envoy
   → sdk/abi/state.blood   with_filter (takes the state out)
   → hooks.blood           dispatch_request_headers (picks the filter)
   → hooks.blood           Hello.request_headers (provides the filter's layer)
-  → hello.blood           Hello.Filter layer, on_request_headers
+  → hello.blood           Hello.HttpFilter layer, on_request_headers
   → sdk/stream.blood      Stream.set_request_header
   → sdk/abi/live.blood    LiveHeaderOps, set
   → Envoy                 envoy_dynamic_module_callback_http_set_header

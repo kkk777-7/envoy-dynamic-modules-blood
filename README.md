@@ -7,7 +7,7 @@ SDK for writing [Envoy dynamic modules](https://www.envoyproxy.io/docs/envoy/lat
 ```rust
 pub struct Hello { value: str }
 
-pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
+pub layer Hello.HttpFilter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         if stream.set_request_header("x-blood", f.value) { .Continue } else { .StopIteration }
     }
