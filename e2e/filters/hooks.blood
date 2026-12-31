@@ -4,23 +4,50 @@ namespace e2efilters
 
 pub enum Filter { Counter(Counter), Trap(Trap), Probe(Probe) }
 
-// Chooses a filter by the `filter_name` in the Envoy config. 0 rejects the config.
-@export("blood_on_config_new")
-pub fn hook_config_new(name: [u8]) -> u64 {
-    let filter_name = std.text.from_utf8_slice(name) ?? ""
-    if filter_name == "counter" { 1 } else if filter_name == "trap" { 2 } else if filter_name == "probe" { 3 } else { 0 }
+// The filters here have no settings, only a count for trap-on-create. It is outside the enum, because
+// Blood cannot use an atomic that a `match` takes out of one.
+@derive(Copy)
+pub enum Kind { Counter, Trap, TrapOnCreate, Probe }
+pub struct Config { kind: Kind, created: std.sync.Atomic<u64> }
+
+// Chooses a filter by the `filter_name` in the Envoy config. .None rejects the config.
+fn parse(name: str, config: [u8]) -> Option<Config> {
+    let kind: Kind = if name == "counter" { .Counter }
+        else if name == "trap" { .Trap }
+        else if name == "trap-on-create" { .TrapOnCreate }
+        else if name == "probe" { .Probe }
+        else { return .None }
+    .Some(Config { kind: kind, created: std.sync.Atomic.new<u64>(0) })
 }
 
-// Creates the filter for one request.
-fn create(config: u64) -> Option<Filter> {
-    if config == 1 { .Some(Filter.Counter(Counter { n: std.cell.Cell.new(0u64) })) }
-    else if config == 2 { .Some(Filter.Trap(Trap { items: [] })) }
-    else if config == 3 { .Some(Filter.Probe(Probe {})) }
-    else { .None }
+// Creates the filter for one request. Copy what the filter needs from the config. Requests wait for
+// each other here, so keep it cheap.
+fn create(config: Config) -> Option<Filter> {
+    match config.kind {
+        .Counter => .Some(Filter.Counter(Counter { n: std.cell.Cell.new(0u64) })),
+        .Trap => .Some(Filter.Trap(Trap { items: [] })),
+        .TrapOnCreate => {
+            // Traps for the second filter only, to check that later requests still work.
+            let items: Vec<u64> = [0]
+            let n = config.created.fetch_add(1, std.sync.Ordering.Relaxed)
+            if n == 1 && items[n] == 0 { .None } else { .Some(Filter.Probe(Probe {})) }
+        },
+        .Probe => .Some(Filter.Probe(Probe {})),
+    }
 }
+
+@export("blood_on_config_new")
+pub fn hook_config_new(name: [u8], config: [u8]) -> u64 {
+    envoysdk.abi.create_config<Config>(parse(std.text.from_utf8_slice(name) ?? "", config))
+}
+
+@export("blood_on_config_destroy")
+pub fn hook_config_destroy(config: u64) { envoysdk.abi.destroy_config<Config>(config) }
 
 @export("blood_on_filter_new")
-pub fn hook_filter_new(config: u64) -> u64 { envoysdk.abi.create_filter<Filter>(create(config)) }
+pub fn hook_filter_new(config: u64) -> u64 {
+    envoysdk.abi.create_filter<Config, Filter>(config, |c: Config| -> Option<Filter> { create(c) })
+}
 
 @export("blood_on_filter_destroy")
 pub fn hook_filter_destroy(filter: u64) { envoysdk.abi.destroy_filter<Filter>(filter) }

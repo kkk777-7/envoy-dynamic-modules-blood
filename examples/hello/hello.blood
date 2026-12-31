@@ -1,7 +1,18 @@
 namespace hello
 
-// Adds a request header.
+// Parsed once from the `filter_config` in the Envoy config, and shared by all requests.
+pub struct HelloConfig { value: str }
+
+// Returns .None, which rejects the config, if the value is empty or not UTF-8.
+pub fn HelloConfig.parse(config: [u8]) -> Option<HelloConfig> {
+    let value = std.text.from_utf8_slice(config) ?? ""
+    if value.len() == 0 { .None } else { .Some(HelloConfig { value: value.clone() }) }
+}
+
+// Adds a request header with the configured value. One is created for each request.
 pub struct Hello { value: str }
+
+pub fn Hello.new(c: HelloConfig) -> Hello { Hello { value: c.value.clone() } }
 
 pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
@@ -27,4 +38,15 @@ test "replaces a header from the client" {
         assert envoysdk.HttpFilter.on_request_headers(mut stream, true) is .Continue
     }
     assert fake.request_header("x-blood") == ["hello"]
+}
+
+test "an empty config is rejected" {
+    assert HelloConfig.parse([]) is .None
+}
+
+test "the filter uses the configured value" {
+    match HelloConfig.parse(std.bytes.of_str("hi")) {
+        .Some(c) => { assert Hello.new(c).value == "hi" },
+        .None => { assert false },
+    }
 }

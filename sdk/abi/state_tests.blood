@@ -10,7 +10,7 @@ fn count(handle: u64, expected: u64) -> u32 {
 }
 
 test "state is kept between hooks" {
-    let handle = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    let handle = store_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
     assert handle != 0
     assert count(handle, 1) == 0
     assert count(handle, 2) == 0
@@ -18,8 +18,8 @@ test "state is kept between hooks" {
 }
 
 test "filters do not share state" {
-    let a = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
-    let b = create_filter<Counter>(.Some(Counter { n: 0, name: "b" }))
+    let a = store_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    let b = store_filter<Counter>(.Some(Counter { n: 0, name: "b" }))
     assert count(a, 1) == 0
     assert count(b, 1) == 0
     destroy_filter<Counter>(a)
@@ -27,17 +27,17 @@ test "filters do not share state" {
 }
 
 test "a missing filter is a failure" {
-    assert create_filter<Counter>(.None) == 0
+    assert store_filter<Counter>(.None) == 0
 }
 
 test "a destroyed filter stops the request" {
-    let handle = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    let handle = store_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
     destroy_filter<Counter>(handle)
     assert count(handle, 1) == 1
 }
 
 test "a filter that was never put back can be destroyed" {
-    let handle = create_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
+    let handle = store_filter<Counter>(.Some(Counter { n: 0, name: "a" }))
     let _ = std.hot.try_box_take<Option<Counter>>(handle)
     assert count(handle, 1) == 1
     destroy_filter<Counter>(handle)

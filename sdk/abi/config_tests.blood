@@ -1,0 +1,48 @@
+namespace envoysdk.abi
+
+struct Settings { name: str }
+struct Named { name: str }
+
+fn named(c: Settings) -> Option<Named> {
+    if c.name == "none" { .None } else { .Some(Named { name: c.name.clone() }) }
+}
+
+fn has_name(handle: u64, expected: str) -> bool {
+    with_filter<Named>(handle) { f => if f.name == expected { .Continue } else { .StopIteration } } == 0
+}
+
+test "several filters are created from one config" {
+    let config = create_config<Settings>(.Some(Settings { name: "a" }))
+    assert config != 0
+    let first = create_filter<Settings, Named>(config, |c: Settings| -> Option<Named> { named(c) })
+    let second = create_filter<Settings, Named>(config, |c: Settings| -> Option<Named> { named(c) })
+    assert first != second
+    assert has_name(first, "a") && has_name(second, "a")
+    destroy_filter<Named>(first)
+    destroy_filter<Named>(second)
+    destroy_config<Settings>(config)
+}
+
+test "a filter outlives its config" {
+    let config = create_config<Settings>(.Some(Settings { name: "a" }))
+    let filter = create_filter<Settings, Named>(config, |c: Settings| -> Option<Named> { named(c) })
+    destroy_config<Settings>(config)
+    assert has_name(filter, "a")
+    destroy_filter<Named>(filter)
+}
+
+test "a rejected config is a failure" {
+    assert create_config<Settings>(.None) == 0
+}
+
+test "a filter that is not created is a failure" {
+    let config = create_config<Settings>(.Some(Settings { name: "none" }))
+    assert create_filter<Settings, Named>(config, |c: Settings| -> Option<Named> { named(c) }) == 0
+    destroy_config<Settings>(config)
+}
+
+test "a destroyed config creates no filter" {
+    let config = create_config<Settings>(.Some(Settings { name: "a" }))
+    destroy_config<Settings>(config)
+    assert create_filter<Settings, Named>(config, |c: Settings| -> Option<Named> { named(c) }) == 0
+}

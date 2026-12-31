@@ -7,7 +7,7 @@ image=envoy-dynamic-modules-blood:e2e
 docker build -t "$image" -f e2e/Dockerfile .
 
 id=$(docker run -d -p 127.0.0.1::10000 -p 127.0.0.1::10001 -p 127.0.0.1::10002 \
-  -p 127.0.0.1::10003 "$image")
+  -p 127.0.0.1::10003 -p 127.0.0.1::10004 -p 127.0.0.1::10005 "$image")
 trap 'docker rm -f "$id" >/dev/null' EXIT
 
 fail() {
@@ -35,6 +35,7 @@ expect() {
 request 10000 --retry 20 --retry-delay 1 --retry-all-errors >/dev/null || fail "Envoy did not start"
 
 expect "hello adds the header" "200 hello" 10000
+expect "another listener has its own config" "200 other" 10005
 expect "state starts fresh for each request" "200 count-1" 10001
 expect "state starts fresh for each request (2nd)" "200 count-1" 10001
 expect "a missing header is not found" "200 missing" 10003 -H "x-probe: read"
@@ -51,19 +52,26 @@ body=$(curl -sS -m 10 -H "x-probe: respond" "http://$(docker port "$id" 10003/tc
 echo "ok: send_response sends the body"
 expect "a trap returns a 500 and does not reach the upstream" "500 " 10002
 expect "a trap on a request with a body returns a 500" "500 " 10002 -d body
+expect "a filter is created" "200 " 10004
+expect "a trap while a filter is created returns a 500" "500 " 10004
+expect "the config still works after that trap" "200 " 10004
 expect "other filters in the module keep working" "200 count-1" 10001
 expect "other modules keep working" "200 hello" 10000
 
 docker logs "$id" 2>&1 | grep -q "Blood trapped in request_headers" || fail "the trap was not logged"
-echo "ok: the trap is logged"
+docker logs "$id" 2>&1 | grep -q "Blood trapped in filter_new" || fail "the trap in filter_new was not logged"
+echo "ok: the traps are logged"
 
-if docker run --rm --entrypoint sh "$image" -c \
-  "sed 's/filter_name: hello/filter_name: unknown/' /etc/envoy/envoy.yaml > /tmp/envoy.yaml &&
-   envoy --mode validate -c /tmp/envoy.yaml" >/dev/null 2>&1; then
-  fail "an unknown filter name was accepted"
-fi
-docker run --rm "$image" envoy --mode validate -c /etc/envoy/envoy.yaml >/dev/null 2>&1 ||
-  fail "the unmodified config was rejected"
+# validate SED_SCRIPT: checks the Envoy config after changing it.
+validate() {
+  docker run --rm --entrypoint sh "$image" -c \
+    "sed '$1' /etc/envoy/envoy.yaml > /tmp/envoy.yaml && envoy --mode validate -c /tmp/envoy.yaml" >/dev/null 2>&1
+}
+
+validate "" || fail "the unmodified config was rejected"
+if validate "s/filter_name: hello/filter_name: unknown/"; then fail "an unknown filter name was accepted"; fi
 echo "ok: an unknown filter name rejects the config"
+if validate 's/value: hello }/value: "" }/'; then fail "an empty filter config was accepted"; fi
+echo "ok: a filter config that the filter refuses rejects the config"
 
 echo "PASS"

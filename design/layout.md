@@ -14,7 +14,8 @@ envoy-dynamic-modules-blood/
 │   └── abi/
 │       ├── envoy.blood      # extern service Envoy, types shared with C
 │       ├── live.blood       # layers that call Envoy
-│       └── state.blood      # create_filter, with_filter, destroy_filter
+│       ├── config.blood     # create_config, create_filter, destroy_config
+│       └── state.blood      # with_filter, destroy_filter
 ├── shim/
 │   ├── http_filter.c        # entry points for Envoy, empty hooks
 │   ├── trap.h               # trap check, log and 500
@@ -55,12 +56,13 @@ Envoy
 
 On the way back, `with_filter` puts the state back and `http_filter.c` checks for a trap.
 
-The other hooks manage the filter's lifetime (see [D4](decisions/d4-filter-state.md)):
+The other hooks manage the filter's lifetime (see [D4](decisions/d4-filter-state.md) and [D5](decisions/d5-config-sharing.md)):
 
 | Hook | What `hooks.blood` does |
 |---|---|
-| `config_new` | Chooses a filter by name |
-| `filter_new` | Creates the filter and stores it in `std.hot` |
+| `config_new` | Chooses a filter by name, parses its config and stores it in `std.hot` |
+| `config_destroy` | Frees the config |
+| `filter_new` | Creates the filter from the config and stores it in `std.hot` |
 | `filter_destroy` | Frees it from `std.hot` |
 
 ## Build

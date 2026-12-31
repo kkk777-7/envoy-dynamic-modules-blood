@@ -2,8 +2,6 @@
 
 **Decided (2026-12-31)**: `config_new` parses the config once. When a filter is created, the user's `create` function reads the parsed config and copies the fields that the filter needs.
 
-This is not implemented in the SDK yet.
-
 ## Why
 
 Envoy creates the config once and then creates a filter for each request, on several worker threads. Go and Rust SDKs give Envoy a pointer to the config, and all workers read it at the same time.
@@ -42,6 +40,7 @@ fn create(c: Config) -> Option<Filter> {
 
 - `create` runs for one filter at a time, across all configs, because the mutex covers all of `filter_new`. It should be cheap.
 - `Config` can only hold types that threads can share (`Portable` and `Shareable`).
+- An atomic inside `Config` must be a field of a `struct`. Blood cannot use one that a `match` takes out of an `enum`.
 - If `create` traps, its reference is never released, so the memory of that config is not freed. This is the same kind of leak that [D3](d3-trap-handling.md) accepts.
 
 ## Tested
