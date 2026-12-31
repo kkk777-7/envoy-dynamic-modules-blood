@@ -1,0 +1,50 @@
+namespace envoysdk.abi
+
+// Shares one parsed config between the filters of all worker threads (D5).
+//
+// Only one thread at a time can open a std.hot handle, so the shim calls create_filter under a mutex.
+
+// Returns 0, which rejects the config in Envoy, if there is no config or no free handle.
+pub fn create_config<C: std.Storable + std.Portable + std.Shareable>(move config: Option<C>) -> u64 {
+    match move config {
+        .Some(c) => match std.hot.try_box_new_shared<std.sync.Shared<C>>(std.sync.Shared.new<C>(move c)) {
+            .Ok(handle) => handle,
+            .Err(shared) => {
+                std.sync.Shared.release<C>(move shared)
+                0
+            },
+        },
+        .None => 0,
+    }
+}
+
+// Creates a filter from the config. Returns 0, which Envoy treats as a failure, if `create` returns
+// no filter.
+//
+// The handle is closed before `create` runs. If `create` trapped while it was open, it would stay in
+// use and no more filters could be created from this config.
+pub fn create_filter<C: std.Storable + std.Portable + std.Shareable, T: std.Storable>(
+    config: u64,
+    create: |C| -> Option<T> from { create },
+) -> u64 {
+    match open_config<C>(config) {
+        .Some(shared) => {
+            let filter = shared.with<C, Option<T>>(create)
+            std.sync.Shared.release<C>(move shared)
+            store_filter<T>(move filter)
+        },
+        .None => 0,
+    }
+}
+
+pub fn destroy_config<C: std.Storable + std.Portable + std.Shareable>(config: u64) {
+    match std.hot.try_box_into_inner<std.sync.Shared<C>>(config) {
+        .Some(shared) => std.sync.Shared.release<C>(move shared),
+        .None => {},
+    }
+}
+
+// Takes a reference to the config, which the caller must release.
+priv fn open_config<C: std.Storable + std.Portable + std.Shareable>(config: u64) -> Option<std.sync.Shared<C>> {
+    std.hot.try_with_box<std.sync.Shared<C>, std.sync.Shared<C>>(config, |s: std.sync.Shared<C>| -> std.sync.Shared<C> { s.share() })
+}

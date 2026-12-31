@@ -8,6 +8,8 @@
 #include "blood_hooks.h"
 #include "trap.h"
 
+#include <pthread.h>
+
 #define CONFIG_PTR envoy_dynamic_module_type_http_filter_config_module_ptr
 #define CONFIG_ENVOY_PTR envoy_dynamic_module_type_http_filter_config_envoy_ptr
 #define ENVOY_PTR envoy_dynamic_module_type_http_filter_envoy_ptr
@@ -23,13 +25,25 @@ envoy_dynamic_module_type_abi_version_module_ptr envoy_dynamic_module_on_program
 CONFIG_PTR envoy_dynamic_module_on_http_filter_config_new(
     CONFIG_ENVOY_PTR config_envoy, envoy_dynamic_module_type_envoy_buffer name,
     envoy_dynamic_module_type_envoy_buffer config) {
-  uint64_t handle = blood_on_config_new((const uint8_t*)name.ptr, name.length);
+  uint64_t handle = blood_on_config_new((const uint8_t*)name.ptr, name.length,
+                                        (const uint8_t*)config.ptr, config.length);
   TRAPPED("config_new");
   return (CONFIG_PTR)(uintptr_t)handle;
 }
 
+void envoy_dynamic_module_on_http_filter_config_destroy(CONFIG_PTR config) {
+  blood_on_config_destroy((uint64_t)(uintptr_t)config);
+  TRAPPED("config_destroy");
+}
+
+// Worker threads create filters at the same time, but Blood lets only one of them open the config
+// and refuses the others. A trap returns here like any other call, so the mutex is always unlocked.
+static pthread_mutex_t filter_new_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 FILTER_PTR envoy_dynamic_module_on_http_filter_new(CONFIG_PTR config, ENVOY_PTR envoy) {
+  pthread_mutex_lock(&filter_new_mutex);
   uint64_t handle = blood_on_filter_new((uint64_t)(uintptr_t)config);
+  pthread_mutex_unlock(&filter_new_mutex);
   TRAPPED("filter_new");
   return (FILTER_PTR)(uintptr_t)handle;
 }
@@ -51,8 +65,6 @@ envoy_dynamic_module_on_http_filter_request_headers(ENVOY_PTR envoy, FILTER_PTR 
 }
 
 // Hooks that Blood filters cannot use yet. Envoy refuses to load a module that lacks any of them.
-
-void envoy_dynamic_module_on_http_filter_config_destroy(CONFIG_PTR config) {}
 
 envoy_dynamic_module_type_on_http_filter_request_body_status
 envoy_dynamic_module_on_http_filter_request_body(ENVOY_PTR envoy, FILTER_PTR filter, bool end_of_stream) {

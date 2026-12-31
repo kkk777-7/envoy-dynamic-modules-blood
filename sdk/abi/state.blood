@@ -6,7 +6,7 @@ namespace envoysdk.abi
 // is lost, and a handle whose value is taken out cannot be dropped.
 
 // Returns 0, which Envoy treats as a failure, if there is no filter or no free handle.
-pub fn create_filter<T: std.Storable>(move filter: Option<T>) -> u64 {
+priv fn store_filter<T: std.Storable>(move filter: Option<T>) -> u64 {
     if filter is .None { return 0 }
     match std.hot.try_box_new<Option<T>>(move filter) { .Ok(handle) => handle, .Err(_) => 0 }
 }
