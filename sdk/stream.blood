@@ -1,0 +1,81 @@
+namespace envoysdk
+
+// What a filter can do to the request that its hook received.
+//
+// Setters change `epoch`, so that the compiler rejects a HeaderValue that is used after one. Blood
+// checks what a function writes, and it cannot see that Envoy changes the headers. `unique` is
+// never read. An atomic cannot be cloned, so a filter cannot borrow from a clone to get around this.
+pub struct Stream { priv envoy: u64, priv epoch: u64, priv unique: std.sync.Atomic<bool> }
+
+// `envoy` is the filter pointer that Envoy passed to the hook. Tests can pass 0.
+pub fn Stream.new(envoy: u64) -> Stream {
+    Stream { envoy: envoy, epoch: 0, unique: std.sync.Atomic.new<bool>(true) }
+}
+
+// A header value that Envoy owns. It may not be valid UTF-8.
+@derive(Copy)
+pub struct HeaderValue { priv owner: view Stream, priv buffer: EnvoyBuffer }
+
+// Returns the first value if the header is repeated. Use get_request_header_values where the others
+// matter, such as for credentials.
+pub fn Stream.get_request_header(s: view Stream, key: str) -> Option<HeaderValue> needs { HeaderOps } {
+    match HeaderOps.get(s.envoy, key, 0) {
+        .Some(buffer) => .Some(HeaderValue { owner: s, buffer: buffer }),
+        .None => .None,
+    }
+}
+
+// Returns every value of the header, or an empty list if it is missing.
+pub fn Stream.get_request_header_values(s: view Stream, key: str) -> Vec<HeaderValue> needs { HeaderOps } {
+    let values: Vec<HeaderValue> = []
+    for i in 0u64..HeaderOps.count(s.envoy, key) {
+        match HeaderOps.get(s.envoy, key, i) {
+            .Some(buffer) => values.push(HeaderValue { owner: s, buffer: buffer }),
+            .None => {},
+        }
+    }
+    values
+}
+
+// Replaces all values of the header, or adds it. Envoy removes the header if the value is empty.
+// Returns false if Envoy refused.
+pub fn Stream.set_request_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps } {
+    s.epoch = s.epoch + 1
+    HeaderOps.set(s.envoy, key, value)
+}
+
+// Removes all values of the header. Returns false if Envoy refused.
+pub fn Stream.remove_request_header(mut s: Stream, key: str) -> bool needs { HeaderOps } {
+    s.epoch = s.epoch + 1
+    HeaderOps.remove(s.envoy, key)
+}
+
+// Answers the request. The hook must return .StopIteration afterwards.
+pub fn Stream.send_response(mut s: Stream, status: u32, body: str) needs { ReplyOps } {
+    s.epoch = s.epoch + 1
+    ReplyOps.send(s.envoy, status, body)
+}
+
+pub fn HeaderValue.len(v: view HeaderValue) -> u64 { v.buffer.len }
+
+pub fn HeaderValue.equals(v: view HeaderValue, other: str) -> bool needs { HeaderOps } {
+    HeaderOps.equals(v.buffer, other)
+}
+
+// Copies the value, for example to keep it after the hook.
+pub fn HeaderValue.to_vec(v: view HeaderValue) -> Vec<u8> needs { HeaderOps } { HeaderOps.copy(v.buffer) }
+
+// The operations behind Stream. Filters list them in `needs`, but call Stream instead.
+
+pub service HeaderOps {
+    fn count(envoy: u64, key: str) -> u64
+    fn get(envoy: u64, key: str, index: u64) -> Option<EnvoyBuffer>
+    fn set(envoy: u64, key: str, value: str) -> bool
+    fn remove(envoy: u64, key: str) -> bool
+    fn equals(buffer: EnvoyBuffer, other: str) -> bool
+    fn copy(buffer: EnvoyBuffer) -> Vec<u8>
+}
+
+pub service ReplyOps {
+    fn send(envoy: u64, status: u32, body: str)
+}

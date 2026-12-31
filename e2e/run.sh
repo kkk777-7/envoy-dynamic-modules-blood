@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 image=envoy-dynamic-modules-blood:e2e
 docker build -t "$image" -f e2e/Dockerfile .
 
-id=$(docker run -d -p 127.0.0.1::10000 -p 127.0.0.1::10001 -p 127.0.0.1::10002 "$image")
+id=$(docker run -d -p 127.0.0.1::10000 -p 127.0.0.1::10001 -p 127.0.0.1::10002 \
+  -p 127.0.0.1::10003 "$image")
 trap 'docker rm -f "$id" >/dev/null' EXIT
 
 fail() {
@@ -36,6 +37,18 @@ request 10000 --retry 20 --retry-delay 1 --retry-all-errors >/dev/null || fail "
 expect "hello adds the header" "200 hello" 10000
 expect "state starts fresh for each request" "200 count-1" 10001
 expect "state starts fresh for each request (2nd)" "200 count-1" 10001
+expect "a missing header is not found" "200 missing" 10003 -H "x-probe: read"
+expect "a header is read" "200 3:one:true [one]" 10003 -H "x-probe: read" -H "x-in: one"
+expect "another value is not equal" "200 3:two:false [two]" 10003 -H "x-probe: read" -H "x-in: two"
+expect "an empty header is not missing" "200 0::false []" 10003 -H "x-probe: read" -H "x-in;"
+expect "all values of a repeated header are read" "200 3:one:true [one][two]" 10003 \
+  -H "x-probe: read" -H "x-in: one" -H "x-in: two"
+expect "setting an empty value removes the header" "200 missing" 10003 -H "x-probe: set-empty" -H "x-in: one"
+expect "removing deletes all values" "200 missing" 10003 -H "x-probe: remove" -H "x-in: one" -H "x-in: two"
+expect "send_response does not reach the upstream" "403 " 10003 -H "x-probe: respond"
+body=$(curl -sS -m 10 -H "x-probe: respond" "http://$(docker port "$id" 10003/tcp | head -n 1)/")
+[ "$body" = "denied" ] || fail "send_response: got the body '$body'"
+echo "ok: send_response sends the body"
 expect "a trap returns a 500 and does not reach the upstream" "500 " 10002
 expect "a trap on a request with a body returns a 500" "500 " 10002 -d body
 expect "other filters in the module keep working" "200 count-1" 10001

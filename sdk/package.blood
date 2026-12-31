@@ -1,4 +1,4 @@
 Package {
     name: "envoysdk"
-    ffi: Ffi { symbols: ["envoy_dynamic_module_callback_*"] }
+    ffi: Ffi { symbols: ["envoy_dynamic_module_callback_*", "memcmp", "memcpy"] }
 }

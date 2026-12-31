@@ -2,8 +2,6 @@
 
 **Decided (2026-12-31)**: SDK lends header values without copying them. They come from `Stream`, a `struct` that is passed to the hook, so the compiler rejects a value that is used after a setter.
 
-This is not implemented in the SDK yet.
-
 ## Why
 
 A header value from Envoy points into Envoy's memory. It is valid only until the hook ends or a setter is called.
@@ -18,11 +16,13 @@ Copying every value would also be safe, and would allow the headers to be a `ser
 ## Shape
 
 ```rust
-pub struct Stream { priv envoy: u64, priv epoch: u64 }
+pub struct Stream { priv envoy: u64, priv epoch: u64, priv unique: std.sync.Atomic<bool> }
 pub struct HeaderValue { priv owner: view Stream, priv buffer: EnvoyBuffer }
 
 pub fn Stream.get_request_header(s: view Stream, key: str) -> Option<HeaderValue> needs { HeaderOps }
+pub fn Stream.get_request_header_values(s: view Stream, key: str) -> Vec<HeaderValue> needs { HeaderOps }
 pub fn Stream.set_request_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps }
+pub fn Stream.remove_request_header(mut s: Stream, key: str) -> bool needs { HeaderOps }
 pub fn Stream.send_response(mut s: Stream, status: u32, body: str) needs { ReplyOps }
 
 pub fn HeaderValue.len(v: view HeaderValue) -> u64
@@ -38,9 +38,11 @@ pub fn HeaderValue.to_vec(v: view HeaderValue) -> Vec<u8> needs { HeaderOps }
 ## Constraints
 
 - Every setter must change a field of `Stream`. Blood checks what a function really writes, not that it takes `mut`, and Envoy changes the header where Blood cannot see it. `set_request_header` therefore increments `epoch`. Without this, a stale value compiles.
+- `Stream` must not be cloneable. Otherwise a value borrowed from a clone could be used after a setter was called on the original. `unique` is only there to prevent this, because an atomic cannot be cloned.
 - Any operation that may make values invalid must also go through `Stream`. `send_response` does, because it is not known whether values stay valid after it.
 - Blood 0.0.26 cannot turn a raw pointer into `[u8]` outside its standard library. Users only get the operations that SDK provides, or a copy.
-- `get_request_header` returns the first value of a header. A filter that checks credentials must not ignore the others, so reading all values has to be added.
+- Setting an empty value removes the header. Envoy v1.40.2 does this, although `abi.h` only says so for a null value.
+- `get_request_header` returns the first value of a header. A filter that checks credentials must not ignore the others, and should use `get_request_header_values`.
 
 ## Tested
 
@@ -48,7 +50,7 @@ A prototype in a real Envoy on Linux arm64 read values that were correct, wrong,
 
 These are compile errors:
 
-- Using a value after `set_request_header` or `send_response`
+- Using a value after `set_request_header`, `remove_request_header` or `send_response`
 - Returning a value from the function that owns its `Stream`
 
 ## When to revisit

@@ -8,7 +8,8 @@ envoy-dynamic-modules-blood/
 ├── sdk/                     # package envoysdk
 │   ├── package.blood
 │   ├── abi.blood            # extern service Envoy, types shared with C
-│   ├── http.blood           # public API: HeadersStatus, services HttpFilter and RequestHeaders
+│   ├── http.blood           # the hooks: HeadersStatus, service HttpFilter
+│   ├── stream.blood         # what a filter can do: Stream, HeaderValue, services HeaderOps and ReplyOps
 │   ├── state.blood          # create_filter, with_filter, destroy_filter
 │   ├── live.blood           # layers that call Envoy
 │   └── fake.blood           # layers for tests
@@ -35,7 +36,8 @@ Envoy
   → hooks.blood           dispatch_request_headers (picks the filter)
   → hooks.blood           Hello.request_headers (provides the filter's layer)
   → hello.blood           Hello.Filter layer, on_request_headers
-  → sdk/live.blood        RequestHeaders.set
+  → sdk/stream.blood      Stream.set_request_header
+  → sdk/live.blood        HeaderOps.Live, set
   → Envoy                 envoy_dynamic_module_callback_http_set_header
 ```
 
@@ -64,7 +66,7 @@ clang -shared -fPIC -O2 -fuse-ld=lld -I<directory of abi.h> -Ibuild -o libhello.
 - The e2e build uses `clang-16`, `lld-16` and `llvm-16` on `debian:bookworm-slim`. Building the static library needs `llvm-ar`, so set `BLOOD_LLVM_BIN=/usr/lib/llvm-16/bin`.
 - Copy the `.so` into `envoyproxy/envoy:v1.40.2` and set `ENVOY_DYNAMIC_MODULES_SEARCH_PATH` to its directory. The file must be named `lib<name>.so`.
 - `ffi.symbols` in `package.blood` must list the `@export` names as well as the callbacks.
-- The user's package needs `allow_ffi: true` on its SDK dependency.
+- A package outside this repository needs `allow_ffi: true` on its SDK dependency.
 
 ## Tests
 
