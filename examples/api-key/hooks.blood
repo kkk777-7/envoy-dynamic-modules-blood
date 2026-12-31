@@ -1,0 +1,72 @@
+namespace apikey
+
+// Connects the filters in this package to the SDK. The shim calls the @export functions.
+
+pub enum Filter { ApiKey(ApiKey) }
+
+// Holds the config of whichever filter was chosen.
+pub enum Config { ApiKey(ApiKeyConfig) }
+
+// Chooses a filter by the `filter_name` in the Envoy config. .None rejects the config.
+fn parse(name: str, config: [u8]) -> Option<Config> needs { envoysdk.LogOps } {
+    if name != "api-key" { return .None }
+    match ApiKeyConfig.parse(config) {
+        .Some(c) => .Some(Config.ApiKey(c)),
+        .None => .None,
+    }
+}
+
+// Creates the filter for one request. Copy what the filter needs from the config. Requests wait for
+// each other here, so keep it cheap.
+fn create(config: Config) -> Option<Filter> {
+    match config {
+        .ApiKey(c) => .Some(Filter.ApiKey(ApiKey.new(c))),
+    }
+}
+
+@export("blood_on_config_new")
+pub fn hook_config_new(name: [u8], config: [u8]) -> u64 {
+    provide { std.Unsafe } {
+        provide { envoysdk.abi.Envoy, envoysdk.abi.LiveLogOps() } {
+            envoysdk.abi.create_config<Config>(parse(std.text.from_utf8_slice(name) ?? "", config))
+        }
+    }
+}
+
+@export("blood_on_config_destroy")
+pub fn hook_config_destroy(config: u64) { envoysdk.abi.destroy_config<Config>(config) }
+
+@export("blood_on_filter_new")
+pub fn hook_filter_new(config: u64) -> u64 {
+    envoysdk.abi.create_filter<Config, Filter>(config, |c: Config| -> Option<Filter> { create(c) })
+}
+
+@export("blood_on_filter_destroy")
+pub fn hook_filter_destroy(filter: u64) { envoysdk.abi.destroy_filter<Filter>(filter) }
+
+fn ApiKey.request_headers(f: ApiKey, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.LogOps } {
+    provide { ApiKey.Filter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
+}
+
+fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.LogOps } {
+    match f {
+        .ApiKey(a) => a.request_headers(mut stream, end),
+    }
+}
+
+@export("blood_on_request_headers")
+pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
+    provide { std.Unsafe } {
+        provide {
+            envoysdk.abi.Envoy,
+            envoysdk.abi.LiveHeaderOps(),
+            envoysdk.abi.LiveReplyOps(),
+            envoysdk.abi.LiveLogOps(),
+        } {
+            let stream = envoysdk.Stream.new(envoy)
+            envoysdk.abi.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
+        }
+    }
+}

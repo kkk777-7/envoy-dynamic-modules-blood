@@ -7,7 +7,8 @@ image=envoy-dynamic-modules-blood:e2e
 docker build -t "$image" -f e2e/Dockerfile .
 
 id=$(docker run -d -p 127.0.0.1::10000 -p 127.0.0.1::10001 -p 127.0.0.1::10002 \
-  -p 127.0.0.1::10003 -p 127.0.0.1::10004 -p 127.0.0.1::10005 "$image")
+  -p 127.0.0.1::10003 -p 127.0.0.1::10004 -p 127.0.0.1::10005 \
+  -p 127.0.0.1::10006 "$image")
 trap 'docker rm -f "$id" >/dev/null' EXIT
 
 fail() {
@@ -50,6 +51,15 @@ expect "send_response does not reach the upstream" "403 " 10003 -H "x-probe: res
 body=$(curl -sS -m 10 -H "x-probe: respond" "http://$(docker port "$id" 10003/tcp | head -n 1)/")
 [ "$body" = "denied" ] || fail "send_response: got the body '$body'"
 echo "ok: send_response sends the body"
+expect "api-key denies a request without a key" "401 " 10006
+expect "api-key denies a wrong key" "401 " 10006 -H "x-api-key: wrong"
+expect "api-key denies a repeated key" "401 " 10006 -H "x-api-key: secret" -H "x-api-key: secret"
+expect "api-key lets the right key through" "200 " 10006 -H "x-api-key: secret"
+key=$(curl -sS -m 10 -o /dev/null -w '%header{x-upstream-key}' -H "x-api-key: secret" \
+  "http://$(docker port "$id" 10006/tcp | head -n 1)/")
+case "$key" in key: | key:-) echo "ok: api-key does not send the key to the upstream" ;; *) fail "the upstream saw '$key'" ;; esac
+docker logs "$id" 2>&1 | grep -q "\[info\]\[dynamic_modules\].*api-key: denied a request" || fail "the log is missing"
+echo "ok: filters write to Envoy's log"
 expect "a trap returns a 500 and does not reach the upstream" "500 " 10002
 expect "a trap on a request with a body returns a 500" "500 " 10002 -d body
 expect "a filter is created" "200 " 10004

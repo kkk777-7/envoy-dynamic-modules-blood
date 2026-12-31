@@ -14,7 +14,10 @@ pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps
 }
 ```
 
-See [examples/hello](examples/hello) for the whole package. `hello.blood` is the filter and its tests, and `hooks.blood` connects it to the SDK.
+The [examples](examples) are whole packages. In each, `hooks.blood` connects the filter to the SDK.
+
+- [hello](examples/hello): sets a request header to a value from the config
+- [api-key](examples/api-key): answers 401 unless the request has the configured API key, and writes to Envoy's log
 
 ## Testing
 

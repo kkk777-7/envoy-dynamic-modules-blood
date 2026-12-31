@@ -58,3 +58,12 @@ test "the fake records the response" {
     provide { envoysdk.testing.FakeReplyOps(fake) } { stream.send_response(401, "denied") }
     assert fake.response() == .Some((401, "denied"))
 }
+
+test "the fake records the logs in order" {
+    let fake = envoysdk.testing.FakeStream.new([])
+    provide { envoysdk.testing.FakeLogOps(fake) } {
+        log(.Info, "first")
+        log(.Error, "second")
+    }
+    assert fake.logs() == [(LogLevel.Info, "first"), (LogLevel.Error, "second")]
+}
