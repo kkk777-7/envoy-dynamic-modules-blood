@@ -1,8 +1,8 @@
-namespace envoysdk
+namespace envoysdk.abi
 
 // Layers that call Envoy.
 
-pub layer HeaderOps.Live(): HeaderOps needs { Envoy } {
+pub layer LiveHeaderOps(): envoysdk.HeaderOps needs { Envoy } {
     fn count(envoy: u64, key: str) -> u64 {
         let buffer = EnvoyBuffer { ptr: 0, len: 0 }
         let count = 0u64
@@ -32,7 +32,7 @@ pub layer HeaderOps.Live(): HeaderOps needs { Envoy } {
     }
 }
 
-pub layer ReplyOps.Live(): ReplyOps needs { Envoy } {
+pub layer LiveReplyOps(): envoysdk.ReplyOps needs { Envoy } {
     fn send(envoy: u64, status: u32, body: str) {
         Envoy.http_send_response(envoy, status, 0, 0, std.bytes.of_str(body), std.bytes.of_str("blood_filter"))
     }

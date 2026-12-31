@@ -7,12 +7,14 @@ envoy-dynamic-modules-blood/
 ├── workspace.blood
 ├── sdk/                     # package envoysdk
 │   ├── package.blood
-│   ├── abi.blood            # extern service Envoy, types shared with C
 │   ├── http.blood           # the hooks: HeadersStatus, service HttpFilter
 │   ├── stream.blood         # what a filter can do: Stream, HeaderValue, services HeaderOps and ReplyOps
-│   ├── state.blood          # create_filter, with_filter, destroy_filter
-│   ├── live.blood           # layers that call Envoy
-│   └── fake.blood           # layers for tests
+│   ├── testing/
+│   │   └── fake.blood       # a request in memory, and the layers that use it
+│   └── abi/
+│       ├── envoy.blood      # extern service Envoy, types shared with C
+│       ├── live.blood       # layers that call Envoy
+│       └── state.blood      # create_filter, with_filter, destroy_filter
 ├── shim/
 │   ├── http_filter.c        # entry points for Envoy, empty hooks
 │   ├── trap.h               # trap check, log and 500
@@ -26,18 +28,28 @@ envoy-dynamic-modules-blood/
 └── design/
 ```
 
+Each folder of the SDK has its own namespace, similar to the packages of Go SDK:
+
+| Namespace | Go SDK | Used by |
+|---|---|---|
+| `envoysdk` | `shared` | Filters |
+| `envoysdk.testing` | `shared/mocks` | Unit tests of filters |
+| `envoysdk.abi` | `abi` | `hooks.blood` only. Filters should not use it, and it can change at any time |
+
+Blood 0.0.26 cannot restrict `envoysdk.abi` to `hooks.blood`, so this is a convention. Items without `pub` are still visible to other packages, so anything that only the SDK uses is marked `priv`.
+
 ## Call flow
 
 ```text
 Envoy
   → shim/http_filter.c    envoy_dynamic_module_on_http_filter_request_headers
   → hooks.blood           blood_on_request_headers (provides the layers)
-  → sdk/state.blood       with_filter (takes the state out)
+  → sdk/abi/state.blood   with_filter (takes the state out)
   → hooks.blood           dispatch_request_headers (picks the filter)
   → hooks.blood           Hello.request_headers (provides the filter's layer)
   → hello.blood           Hello.Filter layer, on_request_headers
   → sdk/stream.blood      Stream.set_request_header
-  → sdk/live.blood        HeaderOps.Live, set
+  → sdk/abi/live.blood    LiveHeaderOps, set
   → Envoy                 envoy_dynamic_module_callback_http_set_header
 ```
 

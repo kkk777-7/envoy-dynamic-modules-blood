@@ -1,18 +1,18 @@
 namespace envoysdk
 
 test "a missing header has no value" {
-    let fake = FakeStream.new([])
+    let fake = envoysdk.testing.FakeStream.new([])
     let stream = Stream.new(0)
-    provide { HeaderOps.Fake(fake) } {
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
         assert stream.get_request_header("x-a") is .None
         assert stream.get_request_header_values("x-a").len() == 0
     }
 }
 
 test "an empty header is not missing" {
-    let fake = FakeStream.new([("x-a", "")])
+    let fake = envoysdk.testing.FakeStream.new([("x-a", "")])
     let stream = Stream.new(0)
-    provide { HeaderOps.Fake(fake) } {
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
         match stream.get_request_header("x-a") {
             .Some(v) => { assert v.len() == 0 && v.equals("") },
             .None => { assert false },
@@ -21,9 +21,9 @@ test "an empty header is not missing" {
 }
 
 test "every value of a repeated header is read in order" {
-    let fake = FakeStream.new([("x-a", "1"), ("x-b", "other"), ("x-a", "2")])
+    let fake = envoysdk.testing.FakeStream.new([("x-a", "1"), ("x-b", "other"), ("x-a", "2")])
     let stream = Stream.new(0)
-    provide { HeaderOps.Fake(fake) } {
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
         let values = stream.get_request_header_values("x-a")
         assert values.len() == 2
         assert values[0].equals("1") && values[1].equals("2")
@@ -32,9 +32,9 @@ test "every value of a repeated header is read in order" {
 }
 
 test "set replaces all values and remove deletes them" {
-    let fake = FakeStream.new([("x-a", "1"), ("x-a", "2")])
+    let fake = envoysdk.testing.FakeStream.new([("x-a", "1"), ("x-a", "2")])
     let stream = Stream.new(0)
-    provide { HeaderOps.Fake(fake) } {
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
         assert stream.set_request_header("x-a", "3")
         assert fake.request_header("x-a") == ["3"]
         assert stream.remove_request_header("x-a")
@@ -43,18 +43,18 @@ test "set replaces all values and remove deletes them" {
 }
 
 test "setting an empty value removes the header, as in Envoy" {
-    let fake = FakeStream.new([("x-a", "1")])
+    let fake = envoysdk.testing.FakeStream.new([("x-a", "1")])
     let stream = Stream.new(0)
-    provide { HeaderOps.Fake(fake) } {
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
         assert stream.set_request_header("x-a", "")
         assert stream.get_request_header("x-a") is .None
     }
 }
 
 test "the fake records the response" {
-    let fake = FakeStream.new([])
+    let fake = envoysdk.testing.FakeStream.new([])
     let stream = Stream.new(0)
     assert fake.response() is .None
-    provide { ReplyOps.Fake(fake) } { stream.send_response(401, "denied") }
+    provide { envoysdk.testing.FakeReplyOps(fake) } { stream.send_response(401, "denied") }
     assert fake.response() == .Some((401, "denied"))
 }

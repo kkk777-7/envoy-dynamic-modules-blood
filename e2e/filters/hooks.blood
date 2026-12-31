@@ -20,10 +20,10 @@ fn create(config: u64) -> Option<Filter> {
 }
 
 @export("blood_on_filter_new")
-pub fn hook_filter_new(config: u64) -> u64 { envoysdk.create_filter<Filter>(create(config)) }
+pub fn hook_filter_new(config: u64) -> u64 { envoysdk.abi.create_filter<Filter>(create(config)) }
 
 @export("blood_on_filter_destroy")
-pub fn hook_filter_destroy(filter: u64) { envoysdk.destroy_filter<Filter>(filter) }
+pub fn hook_filter_destroy(filter: u64) { envoysdk.abi.destroy_filter<Filter>(filter) }
 
 fn Counter.request_headers(f: view Counter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
     needs { envoysdk.HeaderOps } {
@@ -52,9 +52,9 @@ fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bo
 @export("blood_on_request_headers")
 pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
     provide { std.Unsafe } {
-        provide { envoysdk.Envoy, envoysdk.HeaderOps.Live(), envoysdk.ReplyOps.Live() } {
+        provide { envoysdk.abi.Envoy, envoysdk.abi.LiveHeaderOps(), envoysdk.abi.LiveReplyOps() } {
             let stream = envoysdk.Stream.new(envoy)
-            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
+            envoysdk.abi.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
         }
     }
 }

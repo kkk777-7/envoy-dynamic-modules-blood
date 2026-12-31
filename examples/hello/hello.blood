@@ -10,20 +10,20 @@ pub layer Hello.Filter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps
 }
 
 test "adds the header" {
-    let fake = envoysdk.FakeStream.new([])
+    let fake = envoysdk.testing.FakeStream.new([])
     let stream = envoysdk.Stream.new(0)
     let f = Hello { value: "hello" }
-    provide { envoysdk.HeaderOps.Fake(fake), Hello.Filter(f) } {
+    provide { envoysdk.testing.FakeHeaderOps(fake), Hello.Filter(f) } {
         assert envoysdk.HttpFilter.on_request_headers(mut stream, true) is .Continue
     }
     assert fake.request_header("x-blood") == ["hello"]
 }
 
 test "replaces a header from the client" {
-    let fake = envoysdk.FakeStream.new([("x-blood", "forged"), ("x-blood", "twice")])
+    let fake = envoysdk.testing.FakeStream.new([("x-blood", "forged"), ("x-blood", "twice")])
     let stream = envoysdk.Stream.new(0)
     let f = Hello { value: "hello" }
-    provide { envoysdk.HeaderOps.Fake(fake), Hello.Filter(f) } {
+    provide { envoysdk.testing.FakeHeaderOps(fake), Hello.Filter(f) } {
         assert envoysdk.HttpFilter.on_request_headers(mut stream, true) is .Continue
     }
     assert fake.request_header("x-blood") == ["hello"]

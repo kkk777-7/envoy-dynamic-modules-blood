@@ -14,7 +14,7 @@ pub fn Stream.new(envoy: u64) -> Stream {
 
 // A header value that Envoy owns. It may not be valid UTF-8.
 @derive(Copy)
-pub struct HeaderValue { priv owner: view Stream, priv buffer: EnvoyBuffer }
+pub struct HeaderValue { priv owner: view Stream, priv buffer: envoysdk.abi.EnvoyBuffer }
 
 // Returns the first value if the header is repeated. Use get_request_header_values where the others
 // matter, such as for credentials.
@@ -69,11 +69,11 @@ pub fn HeaderValue.to_vec(v: view HeaderValue) -> Vec<u8> needs { HeaderOps } { 
 
 pub service HeaderOps {
     fn count(envoy: u64, key: str) -> u64
-    fn get(envoy: u64, key: str, index: u64) -> Option<EnvoyBuffer>
+    fn get(envoy: u64, key: str, index: u64) -> Option<envoysdk.abi.EnvoyBuffer>
     fn set(envoy: u64, key: str, value: str) -> bool
     fn remove(envoy: u64, key: str) -> bool
-    fn equals(buffer: EnvoyBuffer, other: str) -> bool
-    fn copy(buffer: EnvoyBuffer) -> Vec<u8>
+    fn equals(buffer: envoysdk.abi.EnvoyBuffer, other: str) -> bool
+    fn copy(buffer: envoysdk.abi.EnvoyBuffer) -> Vec<u8>
 }
 
 pub service ReplyOps {

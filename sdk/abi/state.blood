@@ -1,4 +1,4 @@
-namespace envoysdk
+namespace envoysdk.abi
 
 // Keeps each filter in std.hot between hooks. Envoy holds the handle as its module pointer.
 //
@@ -13,15 +13,15 @@ pub fn create_filter<T: std.Storable>(move filter: Option<T>) -> u64 {
 
 // Takes the filter out, runs the hook and puts the filter back. A trap in the hook skips the
 // last step, so later hooks find no filter and stop the request.
-pub fn with_filter<T: std.Storable>(handle: u64, run: |mut T| -> HeadersStatus from { run }) -> u32 {
+pub fn with_filter<T: std.Storable>(handle: u64, run: |mut T| -> envoysdk.HeadersStatus from { run }) -> u32 {
     match std.hot.try_box_take<Option<T>>(handle) ?? .None {
         .Some(taken) => {
             let filter = taken
-            let status = run(mut filter).code()
+            let status = status_code(run(mut filter))
             let _ = std.hot.try_box_put<Option<T>>(handle, .Some(filter))
             status
         },
-        .None => HeadersStatus.StopIteration.code(),
+        .None => status_code(.StopIteration),
     }
 }
 
@@ -30,4 +30,9 @@ pub fn destroy_filter<T: std.Storable>(handle: u64) {
         let _ = std.hot.try_box_put<Option<T>>(handle, .None)
         let _ = std.hot.try_box_drop<Option<T>>(handle)
     }
+}
+
+// The values of envoy_dynamic_module_type_on_http_filter_request_headers_status.
+priv fn status_code(s: envoysdk.HeadersStatus) -> u32 {
+    match s { .Continue => 0, .StopIteration => 1 }
 }

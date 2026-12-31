@@ -1,4 +1,4 @@
-namespace envoysdk
+namespace envoysdk.abi
 
 // Hand-written subset of Envoy v1.40.2 source/extensions/dynamic_modules/abi/abi.h.
 // Envoy's opaque pointers are carried as u64.
@@ -6,7 +6,7 @@ namespace envoysdk
 // Nothing checks these declarations against abi.h, so the e2e test must call each of them.
 
 // envoy_dynamic_module_type_http_header_type_RequestHeader
-const REQUEST_HEADER: u32 = 0
+priv const REQUEST_HEADER: u32 = 0
 
 // envoy_dynamic_module_type_envoy_buffer: bytes that Envoy owns.
 @repr(C)
