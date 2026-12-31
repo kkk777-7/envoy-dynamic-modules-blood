@@ -4,6 +4,7 @@
 |---|---|
 | [decisions/](decisions/README.md) | Decisions to make, options and recommendations |
 | [layout.md](layout.md) | Directory layout, dependency direction and build steps |
+| [blood-gaps.md](blood-gaps.md) | Notes on what the SDK works around in Blood |
 
 ## Goals
 
