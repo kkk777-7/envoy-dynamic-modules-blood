@@ -1,4 +1,4 @@
-namespace envoysdk
+namespace envoysdk.abi
 
 struct Counter { n: u64, name: str }
 

@@ -51,9 +51,9 @@ fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bo
 @export("blood_on_request_headers")
 pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
     provide { std.Unsafe } {
-        provide { envoysdk.Envoy, envoysdk.HeaderOps.Live(), envoysdk.ReplyOps.Live() } {
+        provide { envoysdk.abi.Envoy, envoysdk.abi.LiveHeaderOps(), envoysdk.abi.LiveReplyOps() } {
             let stream = envoysdk.Stream.new(envoy)
-            envoysdk.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
+            envoysdk.abi.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
         }
     }
 }
