@@ -1,6 +1,6 @@
 namespace envoysdk
 
-// What a filter can do to the request that its hook received.
+// What a filter can do to the request and the response.
 //
 // Setters change `epoch`, so that the compiler rejects a HeaderValue that is used after one. Blood
 // checks what a function writes, and it cannot see that Envoy changes the headers. `unique` is
@@ -19,7 +19,7 @@ pub struct HeaderValue { priv owner: view Stream, priv buffer: envoysdk.abi.Envo
 // Returns the first value if the header is repeated. Use get_request_header_values where the others
 // matter, such as for credentials.
 pub fn Stream.get_request_header(s: view Stream, key: str) -> Option<HeaderValue> needs { HeaderOps } {
-    match HeaderOps.get(s.envoy, key, 0) {
+    match HeaderOps.get(s.envoy, .Request, key, 0) {
         .Some(buffer) => .Some(HeaderValue { owner: s, buffer: buffer }),
         .None => .None,
     }
@@ -28,8 +28,8 @@ pub fn Stream.get_request_header(s: view Stream, key: str) -> Option<HeaderValue
 // Returns every value of the header, or an empty list if it is missing.
 pub fn Stream.get_request_header_values(s: view Stream, key: str) -> Vec<HeaderValue> needs { HeaderOps } {
     let values: Vec<HeaderValue> = []
-    for i in 0u64..HeaderOps.count(s.envoy, key) {
-        match HeaderOps.get(s.envoy, key, i) {
+    for i in 0u64..HeaderOps.count(s.envoy, .Request, key) {
+        match HeaderOps.get(s.envoy, .Request, key, i) {
             .Some(buffer) => values.push(HeaderValue { owner: s, buffer: buffer }),
             .None => {},
         }
@@ -41,13 +41,47 @@ pub fn Stream.get_request_header_values(s: view Stream, key: str) -> Vec<HeaderV
 // Returns false if Envoy refused.
 pub fn Stream.set_request_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps } {
     s.epoch = s.epoch + 1
-    HeaderOps.set(s.envoy, key, value)
+    HeaderOps.set(s.envoy, .Request, key, value)
 }
 
 // Removes all values of the header. Returns false if Envoy refused.
 pub fn Stream.remove_request_header(mut s: Stream, key: str) -> bool needs { HeaderOps } {
     s.epoch = s.epoch + 1
-    HeaderOps.remove(s.envoy, key)
+    HeaderOps.remove(s.envoy, .Request, key)
+}
+
+// Returns the first value if the header is repeated. Use get_response_header_values where the others
+// matter, such as for set-cookie.
+pub fn Stream.get_response_header(s: view Stream, key: str) -> Option<HeaderValue> needs { HeaderOps } {
+    match HeaderOps.get(s.envoy, .Response, key, 0) {
+        .Some(buffer) => .Some(HeaderValue { owner: s, buffer: buffer }),
+        .None => .None,
+    }
+}
+
+// Returns every value of the header, or an empty list if it is missing.
+pub fn Stream.get_response_header_values(s: view Stream, key: str) -> Vec<HeaderValue> needs { HeaderOps } {
+    let values: Vec<HeaderValue> = []
+    for i in 0u64..HeaderOps.count(s.envoy, .Response, key) {
+        match HeaderOps.get(s.envoy, .Response, key, i) {
+            .Some(buffer) => values.push(HeaderValue { owner: s, buffer: buffer }),
+            .None => {},
+        }
+    }
+    values
+}
+
+// Replaces all values of the header, or adds it. Envoy removes the header if the value is empty.
+// Returns false if Envoy refused.
+pub fn Stream.set_response_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps } {
+    s.epoch = s.epoch + 1
+    HeaderOps.set(s.envoy, .Response, key, value)
+}
+
+// Removes all values of the header. Returns false if Envoy refused.
+pub fn Stream.remove_response_header(mut s: Stream, key: str) -> bool needs { HeaderOps } {
+    s.epoch = s.epoch + 1
+    HeaderOps.remove(s.envoy, .Response, key)
 }
 
 // Answers the request. The hook must return .StopIteration afterwards.
@@ -67,11 +101,14 @@ pub fn HeaderValue.to_vec(v: view HeaderValue) -> Vec<u8> needs { HeaderOps } { 
 
 // The operations behind Stream. Filters list them in `needs`, but call Stream instead.
 
+@derive(Copy, Eq)
+pub enum HeaderKind { Request, Response }
+
 pub service HeaderOps {
-    fn count(envoy: u64, key: str) -> u64
-    fn get(envoy: u64, key: str, index: u64) -> Option<envoysdk.abi.EnvoyBuffer>
-    fn set(envoy: u64, key: str, value: str) -> bool
-    fn remove(envoy: u64, key: str) -> bool
+    fn count(envoy: u64, kind: HeaderKind, key: str) -> u64
+    fn get(envoy: u64, kind: HeaderKind, key: str, index: u64) -> Option<envoysdk.abi.EnvoyBuffer>
+    fn set(envoy: u64, kind: HeaderKind, key: str, value: str) -> bool
+    fn remove(envoy: u64, kind: HeaderKind, key: str) -> bool
     fn equals(buffer: envoysdk.abi.EnvoyBuffer, other: str) -> bool
     fn copy(buffer: envoysdk.abi.EnvoyBuffer) -> Vec<u8>
 }

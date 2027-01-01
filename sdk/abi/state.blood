@@ -32,7 +32,8 @@ pub fn destroy_filter<T: std.Storable>(handle: u64) {
     }
 }
 
-// The values of envoy_dynamic_module_type_on_http_filter_request_headers_status.
+// The values of envoy_dynamic_module_type_on_http_filter_request_headers_status, which are the same
+// for the response headers.
 priv fn status_code(s: envoysdk.HeadersStatus) -> u32 {
     match s { .Continue => 0, .StopIteration => 1 }
 }

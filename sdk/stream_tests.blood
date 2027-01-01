@@ -51,6 +51,37 @@ test "setting an empty value removes the header, as in Envoy" {
     }
 }
 
+test "every value of a repeated response header is read in order" {
+    let fake = envoysdk.testing.FakeStream.new([])
+    fake.add_response_header("x-a", "1")
+    fake.add_response_header("x-a", "2")
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
+        match stream.get_response_header("x-a") {
+            .Some(v) => { assert v.equals("1") },
+            .None => { assert false },
+        }
+        let values = stream.get_response_header_values("x-a")
+        assert values.len() == 2
+        assert values[0].equals("1") && values[1].equals("2")
+    }
+}
+
+test "request and response headers are separate" {
+    let fake = envoysdk.testing.FakeStream.new([("x-a", "request"), ("x-b", "request")])
+    fake.add_response_header("x-a", "response")
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
+        assert stream.get_response_header("x-b") is .None
+        assert stream.get_response_header_values("x-b").len() == 0
+        assert stream.set_response_header("x-a", "changed")
+        assert fake.response_header("x-a") == ["changed"]
+        assert stream.remove_response_header("x-a")
+        assert fake.response_header("x-a").len() == 0
+        assert fake.request_header("x-a") == ["request"]
+    }
+}
+
 test "the fake records the response" {
     let fake = envoysdk.testing.FakeStream.new([])
     let stream = Stream.new(0)

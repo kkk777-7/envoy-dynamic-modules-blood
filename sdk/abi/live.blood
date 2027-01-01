@@ -3,23 +3,23 @@ namespace envoysdk.abi
 // Layers that call Envoy.
 
 pub layer LiveHeaderOps(): envoysdk.HeaderOps needs { Envoy } {
-    fn count(envoy: u64, key: str) -> u64 {
+    fn count(envoy: u64, kind: envoysdk.HeaderKind, key: str) -> u64 {
         let buffer = EnvoyBuffer { ptr: 0, len: 0 }
         let count = 0u64
-        let _ = Envoy.http_get_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), mut buffer, 0, mut count)
+        let _ = Envoy.http_get_header(envoy, header_type(kind), std.bytes.of_str(key), mut buffer, 0, mut count)
         count
     }
-    fn get(envoy: u64, key: str, index: u64) -> Option<EnvoyBuffer> {
+    fn get(envoy: u64, kind: envoysdk.HeaderKind, key: str, index: u64) -> Option<EnvoyBuffer> {
         let buffer = EnvoyBuffer { ptr: 0, len: 0 }
         let count = 0u64
-        let found = Envoy.http_get_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), mut buffer, index, mut count)
+        let found = Envoy.http_get_header(envoy, header_type(kind), std.bytes.of_str(key), mut buffer, index, mut count)
         if found { .Some(buffer) } else { .None }
     }
-    fn set(envoy: u64, key: str, value: str) -> bool {
-        Envoy.http_set_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), std.bytes.of_str(value))
+    fn set(envoy: u64, kind: envoysdk.HeaderKind, key: str, value: str) -> bool {
+        Envoy.http_set_header(envoy, header_type(kind), std.bytes.of_str(key), std.bytes.of_str(value))
     }
-    fn remove(envoy: u64, key: str) -> bool {
-        Envoy.http_set_header(envoy, REQUEST_HEADER, std.bytes.of_str(key), std.bytes.of_str(""))
+    fn remove(envoy: u64, kind: envoysdk.HeaderKind, key: str) -> bool {
+        Envoy.http_set_header(envoy, header_type(kind), std.bytes.of_str(key), std.bytes.of_str(""))
     }
     fn equals(buffer: EnvoyBuffer, other: str) -> bool {
         if buffer.len != other.len() { return false }
@@ -42,6 +42,11 @@ pub layer LiveLogOps(): envoysdk.LogOps needs { Envoy } {
     fn write(level: envoysdk.LogLevel, message: str) {
         Envoy.log(log_level_code(level), std.bytes.of_str(message), std.bytes.of_str(""), 0)
     }
+}
+
+// The values of envoy_dynamic_module_type_http_header_type.
+priv fn header_type(kind: envoysdk.HeaderKind) -> u32 {
+    match kind { .Request => 0, .Response => 2 }
 }
 
 // The values of envoy_dynamic_module_type_log_level.
