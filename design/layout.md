@@ -23,7 +23,8 @@ envoy-dynamic-modules-blood/
 │   └── exports.map          # exports only envoy_dynamic_module_on_*
 ├── examples/hello/          # example of user code
 │   ├── package.blood
-│   ├── hello.blood          # filter logic and tests
+│   ├── hello.blood          # filter logic
+│   ├── hello_tests.blood    # its tests
 │   └── hooks.blood          # connects hello.blood to the SDK
 ├── examples/api-key/        # a filter that also sends responses and logs
 ├── e2e/                     # Dockerfile, envoy.yaml, run.sh

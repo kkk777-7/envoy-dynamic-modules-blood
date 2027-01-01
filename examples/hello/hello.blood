@@ -9,44 +9,22 @@ pub fn HelloConfig.parse(config: [u8]) -> Option<HelloConfig> {
     if value.len() == 0 { .None } else { .Some(HelloConfig { value: value.clone() }) }
 }
 
-// Adds a request header with the configured value. One is created for each request.
+// Adds a request header with the configured value, and logs it when the response arrives. One is
+// created for each request.
 pub struct Hello { value: str }
 
 pub fn Hello.new(c: HelloConfig) -> Hello { Hello { value: c.value.clone() } }
 
-pub layer Hello.HttpFilter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
+pub layer Hello.HttpFilter(f: Hello): envoysdk.HttpFilter needs { envoysdk.HeaderOps, envoysdk.LogOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         if stream.set_request_header("x-blood", f.value) { .Continue } else { .StopIteration }
     }
-}
-
-test "adds the header" {
-    let fake = envoysdk.testing.FakeStream.new([])
-    let stream = envoysdk.Stream.new(0)
-    let f = Hello { value: "hello" }
-    provide { envoysdk.testing.FakeHeaderOps(fake), Hello.HttpFilter(f) } {
-        assert envoysdk.HttpFilter.on_request_headers(mut stream, true) is .Continue
-    }
-    assert fake.request_header("x-blood") == ["hello"]
-}
-
-test "replaces a header from the client" {
-    let fake = envoysdk.testing.FakeStream.new([("x-blood", "forged"), ("x-blood", "twice")])
-    let stream = envoysdk.Stream.new(0)
-    let f = Hello { value: "hello" }
-    provide { envoysdk.testing.FakeHeaderOps(fake), Hello.HttpFilter(f) } {
-        assert envoysdk.HttpFilter.on_request_headers(mut stream, true) is .Continue
-    }
-    assert fake.request_header("x-blood") == ["hello"]
-}
-
-test "an empty config is rejected" {
-    assert HelloConfig.parse([]) is .None
-}
-
-test "the filter uses the configured value" {
-    match HelloConfig.parse(std.bytes.of_str("hi")) {
-        .Some(c) => { assert Hello.new(c).value == "hi" },
-        .None => { assert false },
+    fn on_response_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
+        let value = match stream.get_request_header("x-blood") {
+            .Some(v) => std.text.from_utf8_slice(v.to_vec()) ?? "not UTF-8",
+            .None => "missing",
+        }
+        envoysdk.log(.Info, "hello: x-blood was ${value}")
+        .Continue
     }
 }
