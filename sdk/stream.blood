@@ -116,3 +116,7 @@ pub service HeaderOps {
 pub service ReplyOps {
     fn send(envoy: u64, status: u32, body: str)
 }
+
+// Everything that a filter can need. hooks.blood lists this, so that it does not change when a filter
+// starts to use another service.
+pub bundle envoysdk.Ops = { HeaderOps, ReplyOps, LogOps }
