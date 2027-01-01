@@ -2,13 +2,18 @@ namespace e2efilters
 
 // Filters that only the e2e test uses.
 
-// Reports how often its hook ran. The state is per request, so it always reports 1.
+// Reports how often its hooks ran. The state is per request, so it always reports 1 to the upstream
+// and 2 to the client.
 pub struct Counter { n: std.cell.Cell<u64> }
 
 pub layer Counter.HttpFilter(f: Counter): envoysdk.HttpFilter needs { envoysdk.HeaderOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         f.n.set(f.n.get() + 1)
         if stream.set_request_header("x-blood", "count-${f.n.get()}") { .Continue } else { .StopIteration }
+    }
+    fn on_response_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
+        f.n.set(f.n.get() + 1)
+        if stream.set_response_header("x-result", "count-${f.n.get()}") { .Continue } else { .StopIteration }
     }
 }
 
@@ -40,6 +45,16 @@ fn read(stream: view envoysdk.Stream) -> str needs { envoysdk.HeaderOps } {
     "${first} ${all}"
 }
 
+fn read_response(stream: view envoysdk.Stream) -> str needs { envoysdk.HeaderOps } {
+    let first = match stream.get_response_header("x-up") {
+        .Some(v) => "${v.len()}:${text(v)}:${v.equals("one")}",
+        .None => "missing",
+    }
+    let all = ""
+    for v in stream.get_response_header_values("x-up") { all = "${all}[${text(v)}]" }
+    "${first} ${all}"
+}
+
 pub layer Probe.HttpFilter(f: Probe): envoysdk.HttpFilter needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         let probe = match stream.get_request_header("x-probe") { .Some(v) => text(v), .None => "" }
@@ -58,6 +73,21 @@ pub layer Probe.HttpFilter(f: Probe): envoysdk.HttpFilter needs { envoysdk.Heade
             stream.send_response(403, "denied")
             return .StopIteration
         }
+        .Continue
+    }
+    // The request headers can still be read here.
+    fn on_response_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
+        let probe = match stream.get_request_header("x-probe") { .Some(v) => text(v), .None => "" }
+        if probe == "response-remove" {
+            let _ = stream.remove_response_header("x-up")
+        } else if probe == "response-trap" {
+            let items: Vec<u64> = []
+            let _ = stream.set_response_header("x-result", "${items[0]}")
+        } else if probe != "response-read" {
+            return .Continue
+        }
+        let seen = read_response(stream)
+        let _ = stream.set_response_header("x-result", seen)
         .Continue
     }
 }

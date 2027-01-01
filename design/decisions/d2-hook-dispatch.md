@@ -35,13 +35,12 @@ pub enum Filter { Hello(Hello), Auth(Auth) }
 ```rust
 // One per filter and hook: provides the filter's layer (see D1).
 pub fn Hello.request_headers(f: view Hello, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.HeaderOps } {
+    needs { envoysdk.Ops } {
     provide { Hello.HttpFilter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
-// Needs whatever any of the filters needs. Auth also sends responses.
 fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
+    needs { envoysdk.Ops } {
     match f {
         .Hello(h) => h.request_headers(mut stream, end),
         .Auth(a) => a.request_headers(mut stream, end),
@@ -51,7 +50,7 @@ fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bo
 @export("blood_on_request_headers")
 pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
     provide { std.Unsafe } {
-        provide { envoysdk.abi.Envoy, envoysdk.abi.LiveHeaderOps(), envoysdk.abi.LiveReplyOps() } {
+        provide { envoysdk.abi.Live } {
             let stream = envoysdk.Stream.new(envoy)
             envoysdk.abi.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
         }
@@ -59,7 +58,11 @@ pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
 }
 ```
 
+`envoysdk.Ops` and `envoysdk.abi.Live` are a `bundle` of every service that a filter can need, and of the layers behind them. `hooks.blood` uses them so that it does not change when a filter starts to use another service. The layer of a filter still lists only what it uses, which shows what the filter does and keeps its tests small.
+
 `Hello.request_headers` takes `view Hello` because `Hello` contains a `Cell`. A filter without one, such as `Auth` in the prototype, takes the plain type.
+
+The small function per filter is needed because Blood does not let a `match` arm provide the layer of a filter that contains a `Cell`.
 
 Forgetting a filter in the `match` is a compile error.
 

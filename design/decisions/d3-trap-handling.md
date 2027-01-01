@@ -36,8 +36,10 @@ A filter that trapped is not called again. Otherwise a later hook could return `
 
 - Real Envoy: a trap in the request headers hook returns a 500, and other requests are not affected. 80,000 traps in a row did not run out of handles.
 - Mock host on macOS arm64: a filter that trapped is not called again, and other filters keep working.
-- Not tested: resetting the stream from a response hook.
+- Real Envoy on Linux arm64: a trap in the response headers hook resets the stream. An HTTP/1.1 client gets no response, an HTTP/2 client gets a stream error, and the next request works.
 
 ## When to revisit
+
+The response headers hook runs before the response is sent, and `send_response` can still replace it there. If a dropped connection is too hard to debug, that hook could send a 500 instead, and only later hooks would reset the stream. A 500 after a trap in that hook is not tested.
 
 Failing closed also stops requests when a less important filter breaks, such as one that only logs. If that becomes a problem, let a filter opt out. Keep failing closed as the default.
