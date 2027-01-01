@@ -33,6 +33,16 @@ expect() {
   echo "ok: $name"
 }
 
+# expect_result NAME WANT PORT [CURL_ARGS...]: like expect, for the x-result header that the client received.
+expect_result() {
+  name=$1 want=$2 port=$3
+  shift 3
+  got=$(curl -sS -m 10 -o /dev/null -w '%{http_code} %header{x-result}' "$@" \
+    "http://$(docker port "$id" "$port/tcp" | head -n 1)/") || fail "$name: no response"
+  [ "$got" = "$want" ] || fail "$name: got '$got', want '$want'"
+  echo "ok: $name"
+}
+
 request 10000 --retry 20 --retry-delay 1 --retry-all-errors >/dev/null || fail "Envoy did not start"
 
 expect "hello adds the header" "200 hello" 10000
@@ -60,6 +70,14 @@ key=$(curl -sS -m 10 -o /dev/null -w '%header{x-upstream-key}' -H "x-api-key: se
 case "$key" in key: | key:-) echo "ok: api-key does not send the key to the upstream" ;; *) fail "the upstream saw '$key'" ;; esac
 docker logs "$id" 2>&1 | grep -q "\[info\]\[dynamic_modules\].*api-key: denied a request" || fail "the log is missing"
 echo "ok: filters write to Envoy's log"
+expect_result "state is kept until the response" "200 count-2" 10001
+expect_result "response headers are read" "200 3:one:true [one][two]" 10003 -H "x-probe: response-read"
+expect_result "removing deletes all values of a response header" "200 missing" 10003 -H "x-probe: response-remove"
+status=0
+curl -sS -m 10 -o /dev/null -H "x-probe: response-trap" "http://$(docker port "$id" 10003/tcp | head -n 1)/" 2>/dev/null || status=$?
+[ "$status" = 52 ] || fail "a trap in a response hook: curl exited with $status, want 52 (no response)"
+echo "ok: a trap in a response hook resets the stream"
+expect_result "the filter works for the next request" "200 3:one:true [one][two]" 10003 -H "x-probe: response-read"
 expect "a trap returns a 500 and does not reach the upstream" "500 " 10002
 expect "a trap on a request with a body returns a 500" "500 " 10002 -d body
 expect "a filter is created" "200 " 10004
@@ -69,6 +87,7 @@ expect "other filters in the module keep working" "200 count-1" 10001
 expect "other modules keep working" "200 hello" 10000
 
 docker logs "$id" 2>&1 | grep -q "Blood trapped in request_headers" || fail "the trap was not logged"
+docker logs "$id" 2>&1 | grep -q "Blood trapped in response_headers" || fail "the trap in response_headers was not logged"
 docker logs "$id" 2>&1 | grep -q "Blood trapped in filter_new" || fail "the trap in filter_new was not logged"
 echo "ok: the traps are logged"
 

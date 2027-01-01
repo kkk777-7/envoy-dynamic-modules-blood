@@ -53,22 +53,22 @@ pub fn hook_filter_new(config: u64) -> u64 {
 pub fn hook_filter_destroy(filter: u64) { envoysdk.abi.destroy_filter<Filter>(filter) }
 
 fn Counter.request_headers(f: view Counter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.HeaderOps } {
+    needs { envoysdk.Ops } {
     provide { Counter.HttpFilter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
 fn Trap.request_headers(f: Trap, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.HeaderOps } {
+    needs { envoysdk.Ops } {
     provide { Trap.HttpFilter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
 fn Probe.request_headers(f: Probe, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
+    needs { envoysdk.Ops } {
     provide { Probe.HttpFilter(f) } { envoysdk.HttpFilter.on_request_headers(mut stream, end) }
 }
 
 fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
-    needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
+    needs { envoysdk.Ops } {
     match f {
         .Counter(c) => c.request_headers(mut stream, end),
         .Trap(t) => t.request_headers(mut stream, end),
@@ -79,9 +79,43 @@ fn dispatch_request_headers(f: view Filter, mut stream: envoysdk.Stream, end: bo
 @export("blood_on_request_headers")
 pub fn hook_request_headers(envoy: u64, filter: u64, end: bool) -> u32 {
     provide { std.Unsafe } {
-        provide { envoysdk.abi.Envoy, envoysdk.abi.LiveHeaderOps(), envoysdk.abi.LiveReplyOps() } {
+        provide { envoysdk.abi.Live } {
             let stream = envoysdk.Stream.new(envoy)
             envoysdk.abi.with_filter<Filter>(filter) { f => dispatch_request_headers(f, mut stream, end) }
+        }
+    }
+}
+
+fn Counter.response_headers(f: view Counter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.Ops } {
+    provide { Counter.HttpFilter(f) } { envoysdk.HttpFilter.on_response_headers(mut stream, end) }
+}
+
+fn Trap.response_headers(f: Trap, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.Ops } {
+    provide { Trap.HttpFilter(f) } { envoysdk.HttpFilter.on_response_headers(mut stream, end) }
+}
+
+fn Probe.response_headers(f: Probe, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.Ops } {
+    provide { Probe.HttpFilter(f) } { envoysdk.HttpFilter.on_response_headers(mut stream, end) }
+}
+
+fn dispatch_response_headers(f: view Filter, mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus
+    needs { envoysdk.Ops } {
+    match f {
+        .Counter(c) => c.response_headers(mut stream, end),
+        .Trap(t) => t.response_headers(mut stream, end),
+        .Probe(p) => p.response_headers(mut stream, end),
+    }
+}
+
+@export("blood_on_response_headers")
+pub fn hook_response_headers(envoy: u64, filter: u64, end: bool) -> u32 {
+    provide { std.Unsafe } {
+        provide { envoysdk.abi.Live } {
+            let stream = envoysdk.Stream.new(envoy)
+            envoysdk.abi.with_filter<Filter>(filter) { f => dispatch_response_headers(f, mut stream, end) }
         }
     }
 }

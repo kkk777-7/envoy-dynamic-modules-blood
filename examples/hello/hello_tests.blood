@@ -1,0 +1,42 @@
+namespace hello
+
+test "adds the header" {
+    let fake = envoysdk.testing.FakeStream.new([])
+    let stream = envoysdk.Stream.new(0)
+    let f = Hello { value: "hello" }
+    provide { envoysdk.testing.FakeHeaderOps(fake), envoysdk.testing.FakeLogOps(fake), Hello.HttpFilter(f) } {
+        assert envoysdk.HttpFilter.on_request_headers(mut stream, true) is .Continue
+    }
+    assert fake.request_header("x-blood") == ["hello"]
+}
+
+test "replaces a header from the client" {
+    let fake = envoysdk.testing.FakeStream.new([("x-blood", "forged"), ("x-blood", "twice")])
+    let stream = envoysdk.Stream.new(0)
+    let f = Hello { value: "hello" }
+    provide { envoysdk.testing.FakeHeaderOps(fake), envoysdk.testing.FakeLogOps(fake), Hello.HttpFilter(f) } {
+        assert envoysdk.HttpFilter.on_request_headers(mut stream, true) is .Continue
+    }
+    assert fake.request_header("x-blood") == ["hello"]
+}
+
+test "logs the header when the response arrives" {
+    let fake = envoysdk.testing.FakeStream.new([("x-blood", "hello")])
+    let stream = envoysdk.Stream.new(0)
+    let f = Hello { value: "hello" }
+    provide { envoysdk.testing.FakeHeaderOps(fake), envoysdk.testing.FakeLogOps(fake), Hello.HttpFilter(f) } {
+        assert envoysdk.HttpFilter.on_response_headers(mut stream, true) is .Continue
+    }
+    assert fake.logs() == [(envoysdk.LogLevel.Info, "hello: x-blood was hello")]
+}
+
+test "an empty config is rejected" {
+    assert HelloConfig.parse([]) is .None
+}
+
+test "the filter uses the configured value" {
+    match HelloConfig.parse(std.bytes.of_str("hi")) {
+        .Some(c) => { assert Hello.new(c).value == "hi" },
+        .None => { assert false },
+    }
+}

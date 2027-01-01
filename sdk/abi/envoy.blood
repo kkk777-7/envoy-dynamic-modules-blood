@@ -5,9 +5,6 @@ namespace envoysdk.abi
 //
 // Nothing checks these declarations against abi.h, so the e2e test must call each of them.
 
-// envoy_dynamic_module_type_http_header_type_RequestHeader
-priv const REQUEST_HEADER: u32 = 0
-
 // envoy_dynamic_module_type_envoy_buffer: bytes that Envoy owns.
 @repr(C)
 @derive(Copy)

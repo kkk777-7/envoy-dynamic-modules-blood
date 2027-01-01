@@ -64,6 +64,17 @@ envoy_dynamic_module_on_http_filter_request_headers(ENVOY_PTR envoy, FILTER_PTR 
   return (envoy_dynamic_module_type_on_http_filter_request_headers_status)status;
 }
 
+envoy_dynamic_module_type_on_http_filter_response_headers_status
+envoy_dynamic_module_on_http_filter_response_headers(ENVOY_PTR envoy, FILTER_PTR filter, bool end_of_stream) {
+  uint32_t status = blood_on_response_headers((uint64_t)(uintptr_t)envoy,
+                                              (uint64_t)(uintptr_t)filter, end_of_stream);
+  if (TRAPPED("response_headers")) {
+    reset_after_trap(envoy);
+    return STATUS(response_headers, StopIteration);
+  }
+  return (envoy_dynamic_module_type_on_http_filter_response_headers_status)status;
+}
+
 // Hooks that Blood filters cannot use yet. Envoy refuses to load a module that lacks any of them.
 
 envoy_dynamic_module_type_on_http_filter_request_body_status
@@ -74,11 +85,6 @@ envoy_dynamic_module_on_http_filter_request_body(ENVOY_PTR envoy, FILTER_PTR fil
 envoy_dynamic_module_type_on_http_filter_request_trailers_status
 envoy_dynamic_module_on_http_filter_request_trailers(ENVOY_PTR envoy, FILTER_PTR filter) {
   return STATUS(request_trailers, Continue);
-}
-
-envoy_dynamic_module_type_on_http_filter_response_headers_status
-envoy_dynamic_module_on_http_filter_response_headers(ENVOY_PTR envoy, FILTER_PTR filter, bool end_of_stream) {
-  return STATUS(response_headers, Continue);
 }
 
 envoy_dynamic_module_type_on_http_filter_response_body_status

@@ -8,4 +8,5 @@ pub enum HeadersStatus { Continue, StopIteration }
 // Implemented by a filter with a layer. A hook that the layer leaves out keeps its default.
 pub service HttpFilter {
     fn on_request_headers(mut stream: Stream, end: bool) -> HeadersStatus { .Continue }
+    fn on_response_headers(mut stream: Stream, end: bool) -> HeadersStatus { .Continue }
 }

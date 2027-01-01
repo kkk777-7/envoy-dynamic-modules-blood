@@ -28,3 +28,10 @@ static inline void send_trap_response(envoy_dynamic_module_type_http_filter_envo
   envoy_dynamic_module_callback_http_send_response(envoy, 500, NULL, 0, TEXT(""),
                                                    TEXT("blood_trap"));
 }
+
+// Ends the stream after a trap in a response hook. Once the response has started, it is too late for a
+// 500, so every response hook does this.
+static inline void reset_after_trap(envoy_dynamic_module_type_http_filter_envoy_ptr envoy) {
+  envoy_dynamic_module_callback_http_filter_reset_stream(
+      envoy, envoy_dynamic_module_type_http_filter_stream_reset_reason_LocalReset, TEXT("blood_trap"));
+}
