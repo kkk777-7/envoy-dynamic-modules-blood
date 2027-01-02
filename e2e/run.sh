@@ -85,6 +85,9 @@ expect "api-key denies a wrong key" "401 " 10006 -H "x-api-key: wrong"
 expect "api-key denies a repeated key" "401 " 10006 -H "x-api-key: secret" -H "x-api-key: secret"
 expect "api-key lets the right key through" "200 " 10006 -H "x-api-key: secret"
 expect_counter "api-key counts only the denied requests" 3 api_key_denied
+auth=$(curl -sS -m 10 -o /dev/null -w '%header{www-authenticate}' "http://$(docker port "$id" 10006/tcp | head -n 1)/")
+[ "$auth" = "ApiKey" ] || fail "api-key: got www-authenticate '$auth'"
+echo "ok: api-key tells the client how to authenticate"
 key=$(curl -sS -m 10 -o /dev/null -w '%header{x-upstream-key}' -H "x-api-key: secret" \
   "http://$(docker port "$id" 10006/tcp | head -n 1)/")
 case "$key" in key: | key:-) echo "ok: api-key does not send the key to the upstream" ;; *) fail "the upstream saw '$key'" ;; esac
