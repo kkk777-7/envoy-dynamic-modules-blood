@@ -8,7 +8,7 @@ docker build -t "$image" -f e2e/Dockerfile .
 
 id=$(docker run -d -p 127.0.0.1::10000 -p 127.0.0.1::10001 -p 127.0.0.1::10002 \
   -p 127.0.0.1::10003 -p 127.0.0.1::10004 -p 127.0.0.1::10005 \
-  -p 127.0.0.1::10006 "$image")
+  -p 127.0.0.1::10006 -p 127.0.0.1::9901 "$image")
 trap 'docker rm -f "$id" >/dev/null' EXIT
 
 fail() {
@@ -43,6 +43,13 @@ expect_result() {
   echo "ok: $name"
 }
 
+# expect_counter NAME WANT COUNTER
+expect_counter() {
+  got=$(curl -sS -m 10 "http://$(docker port "$id" 9901/tcp | head -n 1)/stats?filter=$3") || fail "$1: no response"
+  [ "$got" = "dynamicmodulescustom.$3: $2" ] || fail "$1: got '$got', want $2"
+  echo "ok: $1"
+}
+
 request 10000 --retry 20 --retry-delay 1 --retry-all-errors >/dev/null || fail "Envoy did not start"
 
 expect "hello adds the header" "200 hello" 10000
@@ -57,6 +64,10 @@ expect "all values of a repeated header are read" "200 3:one:true [one][two]" 10
   -H "x-probe: read" -H "x-in: one" -H "x-in: two"
 expect "setting an empty value removes the header" "200 missing" 10003 -H "x-probe: set-empty" -H "x-in: one"
 expect "removing deletes all values" "200 missing" 10003 -H "x-probe: remove" -H "x-in: one" -H "x-in: two"
+expect_counter "a counter starts at 0" 0 e2e_probes
+expect "a filter can add to a counter" "200 true" 10003 -H "x-probe: count"
+expect "another filter can add to the same counter" "200 true" 10003 -H "x-probe: count"
+expect_counter "the counter adds up" 4 e2e_probes
 expect "send_response does not reach the upstream" "403 " 10003 -H "x-probe: respond"
 body=$(curl -sS -m 10 -H "x-probe: respond" "http://$(docker port "$id" 10003/tcp | head -n 1)/")
 [ "$body" = "denied" ] || fail "send_response: got the body '$body'"
@@ -65,6 +76,7 @@ expect "api-key denies a request without a key" "401 " 10006
 expect "api-key denies a wrong key" "401 " 10006 -H "x-api-key: wrong"
 expect "api-key denies a repeated key" "401 " 10006 -H "x-api-key: secret" -H "x-api-key: secret"
 expect "api-key lets the right key through" "200 " 10006 -H "x-api-key: secret"
+expect_counter "api-key counts only the denied requests" 3 api_key_denied
 key=$(curl -sS -m 10 -o /dev/null -w '%header{x-upstream-key}' -H "x-api-key: secret" \
   "http://$(docker port "$id" 10006/tcp | head -n 1)/")
 case "$key" in key: | key:-) echo "ok: api-key does not send the key to the upstream" ;; *) fail "the upstream saw '$key'" ;; esac

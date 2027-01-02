@@ -119,4 +119,4 @@ pub service ReplyOps {
 
 // Everything that a filter can need. hooks.blood lists this, so that it does not change when a filter
 // starts to use another service.
-pub bundle envoysdk.Ops = { HeaderOps, ReplyOps, LogOps }
+pub bundle envoysdk.Ops = { HeaderOps, ReplyOps, LogOps, MetricOps }

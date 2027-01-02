@@ -8,9 +8,10 @@ pub enum Filter { ApiKey(ApiKey) }
 pub enum Config { ApiKey(ApiKeyConfig) }
 
 // Chooses a filter by the `filter_name` in the Envoy config. .None rejects the config.
-fn parse(name: str, config: [u8]) -> Option<Config> needs { envoysdk.LogOps } {
+fn parse(setup: envoysdk.Setup, name: str, config: [u8]) -> Option<Config>
+    needs { envoysdk.LogOps, envoysdk.MetricOps } {
     if name != "api-key" { return .None }
-    match ApiKeyConfig.parse(config) {
+    match ApiKeyConfig.parse(setup, config) {
         .Some(c) => .Some(Config.ApiKey(c)),
         .None => .None,
     }
@@ -25,10 +26,11 @@ fn create(config: Config) -> Option<Filter> {
 }
 
 @export("blood_on_config_new")
-pub fn hook_config_new(name: [u8], config: [u8]) -> u64 {
+pub fn hook_config_new(envoy: u64, name: [u8], config: [u8]) -> u64 {
     provide { std.Unsafe } {
-        provide { envoysdk.abi.Envoy, envoysdk.abi.LiveLogOps() } {
-            envoysdk.abi.create_config<Config>(parse(std.text.from_utf8_slice(name) ?? "", config))
+        provide { envoysdk.abi.Live } {
+            let setup = envoysdk.Setup.new(envoy)
+            envoysdk.abi.create_config<Config>(parse(setup, std.text.from_utf8_slice(name) ?? "", config))
         }
     }
 }

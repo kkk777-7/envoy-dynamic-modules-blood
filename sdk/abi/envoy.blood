@@ -15,6 +15,10 @@ pub extern service Envoy {
     fn http_set_header(filter: u64, kind: u32, key: [u8], value: [u8]) -> bool = "envoy_dynamic_module_callback_http_set_header"
     fn http_send_response(filter: u64, status: u32, headers: u64, headers_len: u64, body: [u8], details: [u8]) = "envoy_dynamic_module_callback_http_send_response"
 
+    // Both return 0 on success. Counters have no labels yet, so the labels are always 0.
+    fn http_filter_config_define_counter(config: u64, name: [u8], labels: u64, labels_len: u64, mut id: u64) -> u32 = "envoy_dynamic_module_callback_http_filter_config_define_counter"
+    fn http_filter_increment_counter(filter: u64, id: u64, labels: u64, labels_len: u64, value: u64) -> u32 = "envoy_dynamic_module_callback_http_filter_increment_counter"
+
     // Unlike callback_log, this one is not deprecated. An empty file and line 0 mean no source location.
     fn log(level: u32, message: [u8], file: [u8], line: u32) = "envoy_dynamic_module_callback_log_v2"
 

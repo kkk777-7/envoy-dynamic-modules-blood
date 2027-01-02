@@ -25,7 +25,7 @@ fn create(config: Config) -> Option<Filter> {
 }
 
 @export("blood_on_config_new")
-pub fn hook_config_new(name: [u8], config: [u8]) -> u64 {
+pub fn hook_config_new(envoy: u64, name: [u8], config: [u8]) -> u64 {
     envoysdk.abi.create_config<Config>(parse(std.text.from_utf8_slice(name) ?? "", config))
 }
 
