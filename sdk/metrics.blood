@@ -1,0 +1,35 @@
+namespace envoysdk
+
+// Counters in Envoy's stats. Envoy keeps the value and adds to it atomically, so the filters of all
+// worker threads can share a counter.
+
+// What a filter can do while its config is loaded. Hooks get a Stream instead.
+@derive(Copy)
+pub struct Setup { priv envoy: u64 }
+
+// `envoy` is the config pointer that Envoy passed to config_new. Tests can pass 0.
+pub fn Setup.new(envoy: u64) -> Setup { Setup { envoy: envoy } }
+
+// The number that Envoy gave to a counter. Keep it in the config and copy it into each filter.
+@derive(Copy)
+pub struct Counter { priv id: u64 }
+
+// Envoy adds a prefix to the name. Defining a name again, for example after a config update, continues
+// the same counter. Returns .None if Envoy refused.
+pub fn Setup.define_counter(s: Setup, name: str) -> Option<Counter> needs { MetricOps } {
+    match MetricOps.define_counter(s.envoy, name) {
+        .Some(id) => .Some(Counter { id: id }),
+        .None => .None,
+    }
+}
+
+// Returns false if Envoy does not know the counter.
+pub fn Stream.increment(s: view Stream, counter: Counter, by: u64) -> bool needs { MetricOps } {
+    MetricOps.increment_counter(s.envoy, counter.id, by)
+}
+
+// The operations behind Setup and Counter. Filters list them in `needs`, but call those instead.
+pub service MetricOps {
+    fn define_counter(config_envoy: u64, name: str) -> Option<u64>
+    fn increment_counter(envoy: u64, id: u64, by: u64) -> bool
+}

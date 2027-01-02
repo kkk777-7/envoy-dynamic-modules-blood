@@ -10,6 +10,7 @@ envoy-dynamic-modules-blood/
 │   ├── http.blood           # the hooks: HeadersStatus, service HttpFilter
 │   ├── stream.blood         # what a filter can do: Stream, HeaderValue, services HeaderOps and ReplyOps
 │   ├── log.blood            # log, LogLevel, service LogOps
+│   ├── metrics.blood        # counters: Setup, Counter, service MetricOps
 │   ├── testing/
 │   │   └── fake.blood       # a request in memory, and the layers that use it
 │   └── abi/
@@ -63,7 +64,7 @@ The other hooks manage the filter's lifetime (see [D4](decisions/d4-filter-state
 
 | Hook | What `hooks.blood` does |
 |---|---|
-| `config_new` | Chooses a filter by name, parses its config and stores it in `std.hot` |
+| `config_new` | Chooses a filter by name, parses its config, defines its counters and stores them in `std.hot` |
 | `config_destroy` | Frees the config |
 | `filter_new` | Creates the filter from the config and stores it in `std.hot` |
 | `filter_destroy` | Frees it from `std.hot` |

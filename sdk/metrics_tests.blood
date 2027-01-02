@@ -1,0 +1,34 @@
+namespace envoysdk
+
+test "a counter starts at 0 and adds up" {
+    let fake = envoysdk.testing.FakeStream.new([])
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeMetricOps(fake) } {
+        match Setup.new(0).define_counter("a") {
+            .Some(a) => {
+                assert fake.counter("a") == .Some(0)
+                assert stream.increment(a, 1) && stream.increment(a, 2)
+            },
+            .None => { assert false },
+        }
+    }
+    assert fake.counter("a") == .Some(3)
+}
+
+test "defining a name again continues the same counter" {
+    let fake = envoysdk.testing.FakeStream.new([])
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeMetricOps(fake) } {
+        for _ in 0u64..2 {
+            match Setup.new(0).define_counter("a") {
+                .Some(a) => { assert stream.increment(a, 1) },
+                .None => { assert false },
+            }
+        }
+    }
+    assert fake.counter("a") == .Some(2)
+}
+
+test "a counter that was not defined has no value" {
+    assert envoysdk.testing.FakeStream.new([]).counter("a") is .None
+}

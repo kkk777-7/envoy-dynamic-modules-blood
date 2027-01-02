@@ -27,9 +27,9 @@ pub layer Trap.HttpFilter(f: Trap): envoysdk.HttpFilter needs { envoysdk.HeaderO
     }
 }
 
-// Calls the operation of Stream that the x-probe header names, so that the test covers every callback.
+// Calls the operation that the x-probe header names, so that the test covers every callback.
 @derive(Copy)
-pub struct Probe {}
+pub struct Probe { probes: envoysdk.Counter }
 
 fn text(v: view envoysdk.HeaderValue) -> str needs { envoysdk.HeaderOps } {
     std.text.from_utf8_slice(v.to_vec()) ?? "not utf-8"
@@ -55,7 +55,8 @@ fn read_response(stream: view envoysdk.Stream) -> str needs { envoysdk.HeaderOps
     "${first} ${all}"
 }
 
-pub layer Probe.HttpFilter(f: Probe): envoysdk.HttpFilter needs { envoysdk.HeaderOps, envoysdk.ReplyOps } {
+pub layer Probe.HttpFilter(f: Probe): envoysdk.HttpFilter
+    needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.MetricOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         let probe = match stream.get_request_header("x-probe") { .Some(v) => text(v), .None => "" }
         if probe == "read" {
@@ -69,6 +70,9 @@ pub layer Probe.HttpFilter(f: Probe): envoysdk.HttpFilter needs { envoysdk.Heade
             let _ = stream.remove_request_header("x-in")
             let seen = read(stream)
             let _ = stream.set_request_header("x-blood", seen)
+        } else if probe == "count" {
+            let counted = stream.increment(f.probes, 2)
+            let _ = stream.set_request_header("x-blood", "${counted}")
         } else if probe == "respond" {
             stream.send_response(403, "denied")
             return .StopIteration

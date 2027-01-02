@@ -6,6 +6,7 @@ priv struct FakeState {
     headers: Vec<(envoysdk.HeaderKind, str, str)>,
     response: Option<(u32, str)>,
     logs: Vec<(envoysdk.LogLevel, str)>,
+    counters: Vec<(str, u64)>,
 }
 
 // A request in memory. Write header names in lower case, because the fake compares them as they are.
@@ -17,7 +18,7 @@ pub struct FakeStream { priv state: u64 }
 pub fn FakeStream.new(headers: [(str, str)]) -> FakeStream {
     let all: Vec<(envoysdk.HeaderKind, str, str)> = []
     for h in headers { all.push((envoysdk.HeaderKind.Request, h.0.clone(), h.1.clone())) }
-    let state = FakeState { headers: all, response: .None, logs: [] }
+    let state = FakeState { headers: all, response: .None, logs: [], counters: [] }
     FakeStream { state: std.hot.box_new<FakeState>(move state) }
 }
 
@@ -46,6 +47,14 @@ pub fn FakeStream.response(f: FakeStream) -> Option<(u32, str)> {
 // The messages that the filter logged, in order.
 pub fn FakeStream.logs(f: FakeStream) -> Vec<(envoysdk.LogLevel, str)> {
     std.hot.with_box<FakeState, Vec<(envoysdk.LogLevel, str)>>(f.state, |s: FakeState| -> Vec<(envoysdk.LogLevel, str)> { s.logs.clone() })
+}
+
+// The value of a counter, or .None if the filter did not define it.
+pub fn FakeStream.counter(f: FakeStream, name: str) -> Option<u64> {
+    std.hot.with_box<FakeState, Option<u64>>(f.state, |s: FakeState| -> Option<u64> {
+        for c in s.counters { if c.0 == name { return .Some(c.1) } }
+        .None
+    })
 }
 
 priv fn FakeState.values(s: FakeState, kind: envoysdk.HeaderKind, key: str) -> Vec<str> {
@@ -107,5 +116,23 @@ pub layer FakeReplyOps(f: FakeStream): envoysdk.ReplyOps {
 pub layer FakeLogOps(f: FakeStream): envoysdk.LogOps {
     fn write(level: envoysdk.LogLevel, message: str) {
         std.hot.with_box_mut<FakeState, ()>(f.state, |mut s: FakeState| -> () { s.logs.push((level, message.clone())) })
+    }
+}
+
+// The id of a counter in this layer is its position plus 1.
+pub layer FakeMetricOps(f: FakeStream): envoysdk.MetricOps {
+    fn define_counter(config_envoy: u64, name: str) -> Option<u64> {
+        std.hot.with_box_mut<FakeState, Option<u64>>(f.state, |mut s: FakeState| -> Option<u64> {
+            for i in 0u64..s.counters.len() { if s.counters[i].0 == name { return .Some(i + 1) } }
+            s.counters.push((name.clone(), 0))
+            .Some(s.counters.len())
+        })
+    }
+    fn increment_counter(envoy: u64, id: u64, by: u64) -> bool {
+        std.hot.with_box_mut<FakeState, bool>(f.state, |mut s: FakeState| -> bool {
+            if id == 0 || id > s.counters.len() { return false }
+            s.counters[id - 1].1 = s.counters[id - 1].1 + by
+            true
+        })
     }
 }

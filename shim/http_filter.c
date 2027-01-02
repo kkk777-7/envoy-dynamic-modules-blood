@@ -25,7 +25,8 @@ envoy_dynamic_module_type_abi_version_module_ptr envoy_dynamic_module_on_program
 CONFIG_PTR envoy_dynamic_module_on_http_filter_config_new(
     CONFIG_ENVOY_PTR config_envoy, envoy_dynamic_module_type_envoy_buffer name,
     envoy_dynamic_module_type_envoy_buffer config) {
-  uint64_t handle = blood_on_config_new((const uint8_t*)name.ptr, name.length,
+  uint64_t handle = blood_on_config_new((uint64_t)(uintptr_t)config_envoy,
+                                        (const uint8_t*)name.ptr, name.length,
                                         (const uint8_t*)config.ptr, config.length);
   TRAPPED("config_new");
   return (CONFIG_PTR)(uintptr_t)handle;

@@ -41,7 +41,7 @@ fn create(c: Config) -> Option<Filter> {
 - `create` runs for one filter at a time, across all configs, because the mutex covers all of `filter_new`. It should be cheap.
 - `Config` can only hold types that threads can share (`Portable` and `Shareable`).
 - An atomic inside `Config` must be a field of a `struct`. Blood cannot use one that a `match` takes out of an `enum`.
-- A hook cannot update state that is shared between requests, such as a counter or a rate limit. It only has the filter, which holds copies, and only `create` can reach an atomic in `Config`. In Rust the filter would hold an `Arc`, but `Shared` is linear, and SDK rejects a filter or a config that contains a linear value.
+- A hook cannot update state that is shared between requests, such as a counter or a rate limit. It only has the filter, which holds copies, and only `create` can reach an atomic in `Config`. In Rust the filter would hold an `Arc`, but `Shared` is linear, and SDK rejects a filter or a config that contains a linear value. To count something, use a counter of Envoy: the filter only holds its number.
 - If `create` traps, its reference is never released, so the memory of that config is not freed. This is the same kind of leak that [D3](d3-trap-handling.md) accepts.
 
 ## Tested

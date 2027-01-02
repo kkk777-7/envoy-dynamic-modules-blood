@@ -44,8 +44,19 @@ pub layer LiveLogOps(): envoysdk.LogOps needs { Envoy } {
     }
 }
 
+pub layer LiveMetricOps(): envoysdk.MetricOps needs { Envoy } {
+    fn define_counter(config_envoy: u64, name: str) -> Option<u64> {
+        let id = 0u64
+        let result = Envoy.http_filter_config_define_counter(config_envoy, std.bytes.of_str(name), 0, 0, mut id)
+        if result == 0 { .Some(id) } else { .None }
+    }
+    fn increment_counter(envoy: u64, id: u64, by: u64) -> bool {
+        Envoy.http_filter_increment_counter(envoy, id, 0, 0, by) == 0
+    }
+}
+
 // Everything in envoysdk.Ops, backed by Envoy.
-pub bundle envoysdk.abi.Live = { Envoy, LiveHeaderOps, LiveReplyOps, LiveLogOps }
+pub bundle envoysdk.abi.Live = { Envoy, LiveHeaderOps, LiveReplyOps, LiveLogOps, LiveMetricOps }
 
 // The values of envoy_dynamic_module_type_http_header_type.
 priv fn header_type(kind: envoysdk.HeaderKind) -> u32 {
