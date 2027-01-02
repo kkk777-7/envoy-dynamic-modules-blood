@@ -1,28 +1,34 @@
 namespace apikey
 
 // The `filter_config` in the Envoy config is the API key itself.
-pub struct ApiKeyConfig { key: str }
+pub struct ApiKeyConfig { key: str, denied: envoysdk.Counter }
 
-// Returns .None, which rejects the config, if the key is empty or not UTF-8.
-pub fn ApiKeyConfig.parse(config: [u8]) -> Option<ApiKeyConfig> needs { envoysdk.LogOps } {
+// Returns .None, which rejects the config, if the key is empty or not UTF-8, or if Envoy refuses the
+// counter.
+pub fn ApiKeyConfig.parse(setup: envoysdk.Setup, config: [u8]) -> Option<ApiKeyConfig>
+    needs { envoysdk.LogOps, envoysdk.MetricOps } {
     let key = std.text.from_utf8_slice(config) ?? ""
     if key.len() == 0 {
         envoysdk.log(.Error, "api-key: filter_config must be the API key")
         return .None
     }
-    .Some(ApiKeyConfig { key: key.clone() })
+    match setup.define_counter("api_key_denied") {
+        .Some(c) => .Some(ApiKeyConfig { key: key.clone(), denied: c }),
+        .None => .None,
+    }
 }
 
 // Lets a request through only if its x-api-key header has the configured key.
-pub struct ApiKey { key: str }
+pub struct ApiKey { key: str, denied: envoysdk.Counter }
 
-pub fn ApiKey.new(c: ApiKeyConfig) -> ApiKey { ApiKey { key: c.key.clone() } }
+pub fn ApiKey.new(c: ApiKeyConfig) -> ApiKey { ApiKey { key: c.key.clone(), denied: c.denied } }
 
 pub layer ApiKey.HttpFilter(f: ApiKey): envoysdk.HttpFilter
-    needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.LogOps } {
+    needs { envoysdk.HeaderOps, envoysdk.ReplyOps, envoysdk.LogOps, envoysdk.MetricOps } {
     fn on_request_headers(mut stream: envoysdk.Stream, end: bool) -> envoysdk.HeadersStatus {
         if !f.allows(stream) {
             envoysdk.log(.Info, "api-key: denied a request")
+            let _ = stream.increment(f.denied, 1)
             stream.send_response(401, "unauthorized\n")
             return .StopIteration
         }
