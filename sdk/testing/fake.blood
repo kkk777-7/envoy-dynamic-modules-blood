@@ -5,6 +5,7 @@ namespace envoysdk.testing
 priv struct FakeState {
     headers: Vec<(envoysdk.HeaderKind, str, str)>,
     response: Option<(u32, str)>,
+    sent: Vec<(str, str)>,
     logs: Vec<(envoysdk.LogLevel, str)>,
     counters: Vec<(str, u64)>,
 }
@@ -18,7 +19,7 @@ pub struct FakeStream { priv state: u64 }
 pub fn FakeStream.new(headers: [(str, str)]) -> FakeStream {
     let all: Vec<(envoysdk.HeaderKind, str, str)> = []
     for h in headers { all.push((envoysdk.HeaderKind.Request, h.0.clone(), h.1.clone())) }
-    let state = FakeState { headers: all, response: .None, logs: [], counters: [] }
+    let state = FakeState { headers: all, response: .None, sent: [], logs: [], counters: [] }
     FakeStream { state: std.hot.box_new<FakeState>(move state) }
 }
 
@@ -42,6 +43,15 @@ pub fn FakeStream.response_header(f: FakeStream, key: str) -> Vec<str> {
 // The status and body that the filter sent, if any.
 pub fn FakeStream.response(f: FakeStream) -> Option<(u32, str)> {
     std.hot.with_box<FakeState, Option<(u32, str)>>(f.state, |s: FakeState| -> Option<(u32, str)> { s.response.clone() })
+}
+
+// The values of a header in the response that the filter sent.
+pub fn FakeStream.sent_header(f: FakeStream, key: str) -> Vec<str> {
+    std.hot.with_box<FakeState, Vec<str>>(f.state, |s: FakeState| -> Vec<str> {
+        let out: Vec<str> = []
+        for h in s.sent { if h.0 == key { out.push(h.1.clone()) } }
+        out
+    })
 }
 
 // The messages that the filter logged, in order.
@@ -69,7 +79,14 @@ priv fn FakeState.remove(mut s: FakeState, kind: envoysdk.HeaderKind, key: str) 
     s.headers = kept
 }
 
-// The buffers of this layer hold the position of the header plus 1 instead of an address.
+// The text that a buffer of FakeHeaderOps stands for.
+priv fn FakeState.text(s: FakeState, buffer: envoysdk.abi.EnvoyBuffer) -> str {
+    let i = (buffer.ptr - 1) / 2
+    if buffer.ptr % 2 == 1 { s.headers[i].2.clone() } else { s.headers[i].1.clone() }
+}
+
+// Instead of an address, the buffers of this layer hold 2 * the position of the header, plus 1 for its
+// value or plus 2 for its name.
 pub layer FakeHeaderOps(f: FakeStream): envoysdk.HeaderOps {
     fn count(envoy: u64, kind: envoysdk.HeaderKind, key: str) -> u64 {
         std.hot.with_box<FakeState, u64>(f.state, |s: FakeState| -> u64 { s.values(kind, key).len() })
@@ -79,11 +96,33 @@ pub layer FakeHeaderOps(f: FakeStream): envoysdk.HeaderOps {
             let seen = 0u64
             for i in 0u64..s.headers.len() {
                 if s.headers[i].0 == kind && s.headers[i].1 == key {
-                    if seen == index { return .Some(envoysdk.abi.EnvoyBuffer { ptr: i + 1, len: s.headers[i].2.len() }) }
+                    if seen == index { return .Some(envoysdk.abi.EnvoyBuffer { ptr: 2 * i + 1, len: s.headers[i].2.len() }) }
                     seen = seen + 1
                 }
             }
             .None
+        })
+    }
+    fn all(envoy: u64, kind: envoysdk.HeaderKind) -> Vec<envoysdk.abi.EnvoyHeader> {
+        std.hot.with_box<FakeState, Vec<envoysdk.abi.EnvoyHeader>>(f.state, |s: FakeState| -> Vec<envoysdk.abi.EnvoyHeader> {
+            let out: Vec<envoysdk.abi.EnvoyHeader> = []
+            for i in 0u64..s.headers.len() {
+                if s.headers[i].0 == kind {
+                    out.push(envoysdk.abi.EnvoyHeader {
+                        name: envoysdk.abi.EnvoyBuffer { ptr: 2 * i + 2, len: s.headers[i].1.len() },
+                        value: envoysdk.abi.EnvoyBuffer { ptr: 2 * i + 1, len: s.headers[i].2.len() },
+                    })
+                }
+            }
+            out
+        })
+    }
+    fn add(envoy: u64, kind: envoysdk.HeaderKind, key: str, value: str) -> bool {
+        // Envoy refuses an empty value too.
+        if value.len() == 0 { return false }
+        std.hot.with_box_mut<FakeState, bool>(f.state, |mut s: FakeState| -> bool {
+            s.headers.push((kind, key.clone(), value.clone()))
+            true
         })
     }
     fn set(envoy: u64, kind: envoysdk.HeaderKind, key: str, value: str) -> bool {
@@ -100,16 +139,20 @@ pub layer FakeHeaderOps(f: FakeStream): envoysdk.HeaderOps {
         })
     }
     fn equals(buffer: envoysdk.abi.EnvoyBuffer, other: str) -> bool {
-        std.hot.with_box<FakeState, bool>(f.state, |s: FakeState| -> bool { s.headers[buffer.ptr - 1].2 == other })
+        std.hot.with_box<FakeState, bool>(f.state, |s: FakeState| -> bool { s.text(buffer) == other })
     }
     fn copy(buffer: envoysdk.abi.EnvoyBuffer) -> Vec<u8> {
-        std.hot.with_box<FakeState, Vec<u8>>(f.state, |s: FakeState| -> Vec<u8> { std.bytes.of_str(s.headers[buffer.ptr - 1].2) })
+        std.hot.with_box<FakeState, Vec<u8>>(f.state, |s: FakeState| -> Vec<u8> { std.bytes.of_str(s.text(buffer)) })
     }
 }
 
 pub layer FakeReplyOps(f: FakeStream): envoysdk.ReplyOps {
-    fn send(envoy: u64, status: u32, body: str) {
-        std.hot.with_box_mut<FakeState, ()>(f.state, |mut s: FakeState| -> () { s.response = .Some((status, body.clone())) })
+    fn send(envoy: u64, status: u32, body: str, headers: [(str, str)]) {
+        std.hot.with_box_mut<FakeState, ()>(f.state, |mut s: FakeState| -> () {
+            s.response = .Some((status, body.clone()))
+            s.sent = []
+            for h in headers { s.sent.push((h.0.clone(), h.1.clone())) }
+        })
     }
 }
 

@@ -82,12 +82,66 @@ test "request and response headers are separate" {
     }
 }
 
+test "all headers are listed in order" {
+    let fake = envoysdk.testing.FakeStream.new([("x-a", "1"), ("x-b", ""), ("x-a", "2")])
+    fake.add_response_header("x-c", "3")
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
+        let headers = stream.get_request_headers()
+        assert headers.len() == 3
+        assert headers[0].name.equals("x-a") && headers[0].value.equals("1")
+        assert headers[1].name.equals("x-b") && headers[1].value.len() == 0
+        assert headers[2].name.equals("x-a") && headers[2].value.to_vec() == std.bytes.of_str("2")
+        let response = stream.get_response_headers()
+        assert response.len() == 1
+        assert response[0].name.equals("x-c") && response[0].value.equals("3")
+    }
+}
+
+test "headers can be removed by prefix" {
+    let fake = envoysdk.testing.FakeStream.new([("x-int-a", "1"), ("x-b", "2"), ("x-int-c", "3")])
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
+        let names: Vec<str> = []
+        for h in stream.get_request_headers() { names.push(std.text.from_utf8_slice(h.name.to_vec()) ?? "") }
+        for name in names { if name.starts_with("x-int-") { assert stream.remove_request_header(name) } }
+        let left = stream.get_request_headers()
+        assert left.len() == 1 && left[0].name.equals("x-b")
+    }
+}
+
+test "adding a value keeps the others" {
+    let fake = envoysdk.testing.FakeStream.new([("x-a", "1")])
+    fake.add_response_header("set-cookie", "a=1")
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeHeaderOps(fake) } {
+        assert stream.add_request_header("x-a", "2")
+        assert stream.add_request_header("x-new", "3")
+        assert stream.add_response_header("set-cookie", "b=2")
+        assert !stream.add_request_header("x-a", "") && !stream.add_response_header("set-cookie", "")
+    }
+    assert fake.request_header("x-a") == ["1", "2"]
+    assert fake.request_header("x-new") == ["3"]
+    assert fake.response_header("set-cookie") == ["a=1", "b=2"]
+}
+
 test "the fake records the response" {
     let fake = envoysdk.testing.FakeStream.new([])
     let stream = Stream.new(0)
     assert fake.response() is .None
     provide { envoysdk.testing.FakeReplyOps(fake) } { stream.send_response(401, "denied") }
     assert fake.response() == .Some((401, "denied"))
+}
+
+test "a response can have headers" {
+    let fake = envoysdk.testing.FakeStream.new([])
+    let stream = Stream.new(0)
+    provide { envoysdk.testing.FakeReplyOps(fake) } {
+        stream.send_response(302, "", [("location", "/login"), ("set-cookie", "a=1"), ("set-cookie", "b=2")])
+    }
+    assert fake.sent_header("location") == ["/login"]
+    assert fake.sent_header("set-cookie") == ["a=1", "b=2"]
+    assert fake.sent_header("x-other").len() == 0
 }
 
 test "the fake records the logs in order" {

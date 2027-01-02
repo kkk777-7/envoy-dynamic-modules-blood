@@ -18,3 +18,5 @@ A memo of what the SDK works around, as of Blood 0.0.28. It is not a plan, and n
 | Limit visibility to a package | Uses `priv`, and a convention for `envoysdk.abi` | [Layout](layout.md) |
 | Use an atomic that a `match` takes out of an `enum` | Puts it in a `struct` | [D5](decisions/d5-config-sharing.md) |
 | `mut` state in a layer | Uses `Cell` | [D1](decisions/d1-filter-api.md) |
+| Pass a struct that contains slices to C, or take the address of a slice | Copies the headers into one buffer and gets its address from `memcpy` | [D6](decisions/d6-envoy-buffers.md) |
+| Know the file and line of the caller, like `file!()` in Rust | Logs without a source location | |

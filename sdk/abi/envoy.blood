@@ -10,10 +10,25 @@ namespace envoysdk.abi
 @derive(Copy)
 pub struct EnvoyBuffer { ptr: u64, len: u64 }
 
+// envoy_dynamic_module_type_envoy_http_header: a header that Envoy owns.
+@repr(C)
+@derive(Copy)
+pub struct EnvoyHeader { name: EnvoyBuffer, value: EnvoyBuffer }
+
+// envoy_dynamic_module_type_module_http_header: a header that the module owns. The addresses are u64,
+// because Blood cannot pass a struct that contains a slice.
+@repr(C)
+@derive(Copy)
+pub struct ModuleHeader { name: u64, name_len: u64, value: u64, value_len: u64 }
+
 pub extern service Envoy {
     fn http_get_header(filter: u64, kind: u32, key: [u8], mut result: EnvoyBuffer, index: u64, mut count: u64) -> bool = "envoy_dynamic_module_callback_http_get_header"
+    // Keeps the values that the header already has, although abi.h says that it replaces them.
+    fn http_add_header(filter: u64, kind: u32, key: [u8], value: [u8]) -> bool = "envoy_dynamic_module_callback_http_add_header"
     fn http_set_header(filter: u64, kind: u32, key: [u8], value: [u8]) -> bool = "envoy_dynamic_module_callback_http_set_header"
-    fn http_send_response(filter: u64, status: u32, headers: u64, headers_len: u64, body: [u8], details: [u8]) = "envoy_dynamic_module_callback_http_send_response"
+    fn http_get_headers_size(filter: u64, kind: u32) -> u64 = "envoy_dynamic_module_callback_http_get_headers_size"
+    fn http_get_headers(filter: u64, kind: u32, @ptr mut result: [EnvoyHeader]) -> bool = "envoy_dynamic_module_callback_http_get_headers"
+    fn http_send_response(filter: u64, status: u32, headers: [ModuleHeader], body: [u8], details: [u8]) = "envoy_dynamic_module_callback_http_send_response"
 
     // Both return 0 on success. Counters have no labels yet, so the labels are always 0.
     fn http_filter_config_define_counter(config: u64, name: [u8], labels: u64, labels_len: u64, mut id: u64) -> u32 = "envoy_dynamic_module_callback_http_filter_config_define_counter"
@@ -25,4 +40,8 @@ pub extern service Envoy {
     // Blood cannot turn an address into a slice, so C reads the bytes that Envoy owns.
     fn memcmp(a: u64, @ptr b: [u8], n: u64) -> i32 = "memcmp"
     fn memcpy(@ptr mut to: [u8], from: u64, n: u64) -> u64 = "memcpy"
+
+    // Blood cannot take the address of a slice either, but memcpy returns the address of `to`. Pass 0
+    // as `n`, so that it copies nothing.
+    fn address(@ptr mut to: [u8], @ptr from: [u8], n: u64) -> u64 = "memcpy"
 }

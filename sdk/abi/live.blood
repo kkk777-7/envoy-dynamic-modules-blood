@@ -15,6 +15,16 @@ pub layer LiveHeaderOps(): envoysdk.HeaderOps needs { Envoy } {
         let found = Envoy.http_get_header(envoy, header_type(kind), std.bytes.of_str(key), mut buffer, index, mut count)
         if found { .Some(buffer) } else { .None }
     }
+    fn all(envoy: u64, kind: envoysdk.HeaderKind) -> Vec<EnvoyHeader> {
+        let empty = EnvoyBuffer { ptr: 0, len: 0 }
+        let size = Envoy.http_get_headers_size(envoy, header_type(kind))
+        let headers = Vec.filled<EnvoyHeader>(size, EnvoyHeader { name: empty, value: empty })
+        if size == 0 || !Envoy.http_get_headers(envoy, header_type(kind), mut headers) { return [] }
+        headers
+    }
+    fn add(envoy: u64, kind: envoysdk.HeaderKind, key: str, value: str) -> bool {
+        Envoy.http_add_header(envoy, header_type(kind), std.bytes.of_str(key), std.bytes.of_str(value))
+    }
     fn set(envoy: u64, kind: envoysdk.HeaderKind, key: str, value: str) -> bool {
         Envoy.http_set_header(envoy, header_type(kind), std.bytes.of_str(key), std.bytes.of_str(value))
     }
@@ -33,8 +43,25 @@ pub layer LiveHeaderOps(): envoysdk.HeaderOps needs { Envoy } {
 }
 
 pub layer LiveReplyOps(): envoysdk.ReplyOps needs { Envoy } {
-    fn send(envoy: u64, status: u32, body: str) {
-        Envoy.http_send_response(envoy, status, 0, 0, std.bytes.of_str(body), std.bytes.of_str("blood_filter"))
+    fn send(envoy: u64, status: u32, body: str, headers: [(str, str)]) {
+        // One buffer holds every name and value, and the list points into it.
+        let bytes: Vec<u8> = []
+        for h in headers {
+            for b in std.bytes.of_str(h.0) { bytes.push(b) }
+            for b in std.bytes.of_str(h.1) { bytes.push(b) }
+        }
+        // Blood would free the buffer after its last use here, before Envoy reads it.
+        defer keep(bytes)
+        let list: Vec<ModuleHeader> = []
+        if bytes.len() != 0 {
+            let at = Envoy.address(mut bytes, std.bytes.of_str("x"), 0)
+            for h in headers {
+                let value = at + h.0.len()
+                list.push(ModuleHeader { name: at, name_len: h.0.len(), value: value, value_len: h.1.len() })
+                at = value + h.1.len()
+            }
+        }
+        Envoy.http_send_response(envoy, status, list, std.bytes.of_str(body), std.bytes.of_str("blood_filter"))
     }
 }
 
@@ -57,6 +84,8 @@ pub layer LiveMetricOps(): envoysdk.MetricOps needs { Envoy } {
 
 // Everything in envoysdk.Ops, backed by Envoy.
 pub bundle envoysdk.abi.Live = { Envoy, LiveHeaderOps, LiveReplyOps, LiveLogOps, LiveMetricOps }
+
+priv fn keep<T>(_v: T) {}
 
 // The values of envoy_dynamic_module_type_http_header_type.
 priv fn header_type(kind: envoysdk.HeaderKind) -> u32 {
