@@ -24,7 +24,7 @@ fn run(headers: [(str, str)]) -> (envoysdk.HeadersStatus, envoysdk.testing.FakeS
 fn denied(headers: [(str, str)]) -> bool {
     let (status, fake) = run(headers)
     status is .StopIteration && fake.response() == .Some((401, "unauthorized\n")) && fake.logs().len() == 1
-        && fake.counter("api_key_denied") == .Some(1)
+        && fake.counter("api_key_denied") == .Some(1) && fake.sent_header("www-authenticate") == ["ApiKey"]
 }
 
 test "the right key is let through and removed" {

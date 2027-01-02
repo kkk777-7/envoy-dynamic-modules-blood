@@ -29,7 +29,8 @@ pub layer ApiKey.HttpFilter(f: ApiKey): envoysdk.HttpFilter
         if !f.allows(stream) {
             envoysdk.log(.Info, "api-key: denied a request")
             let _ = stream.increment(f.denied, 1)
-            stream.send_response(401, "unauthorized\n")
+            // HTTP requires this header in a 401.
+            stream.send_response(401, "unauthorized\n", [("www-authenticate", "ApiKey")])
             return .StopIteration
         }
         // The upstream does not need the key.

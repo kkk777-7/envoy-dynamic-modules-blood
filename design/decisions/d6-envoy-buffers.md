@@ -18,12 +18,15 @@ Copying every value would also be safe, and would allow the headers to be a `ser
 ```rust
 pub struct Stream { priv envoy: u64, priv epoch: u64, priv unique: std.sync.Atomic<bool> }
 pub struct HeaderValue { priv owner: view Stream, priv buffer: EnvoyBuffer }
+pub struct Header { name: HeaderValue, value: HeaderValue }
 
 pub fn Stream.get_request_header(s: view Stream, key: str) -> Option<HeaderValue> needs { HeaderOps }
 pub fn Stream.get_request_header_values(s: view Stream, key: str) -> Vec<HeaderValue> needs { HeaderOps }
+pub fn Stream.get_request_headers(s: view Stream) -> Vec<Header> needs { HeaderOps }
+pub fn Stream.add_request_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps }
 pub fn Stream.set_request_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps }
 pub fn Stream.remove_request_header(mut s: Stream, key: str) -> bool needs { HeaderOps }
-pub fn Stream.send_response(mut s: Stream, status: u32, body: str) needs { ReplyOps }
+pub fn Stream.send_response(mut s: Stream, status: u32, body: str, headers: [(str, str)] = []) needs { ReplyOps }
 
 pub fn HeaderValue.len(v: view HeaderValue) -> u64
 pub fn HeaderValue.equals(v: view HeaderValue, other: str) -> bool needs { HeaderOps }
@@ -41,7 +44,8 @@ pub fn HeaderValue.to_vec(v: view HeaderValue) -> Vec<u8> needs { HeaderOps }
 - `Stream` must not be cloneable. Otherwise a value borrowed from a clone could be used after a setter was called on the original. `unique` is only there to prevent this, because an atomic cannot be cloned.
 - Any operation that may make values invalid must also go through `Stream`. `send_response` does, because it is not known whether values stay valid after it.
 - Blood 0.0.26 cannot turn a raw pointer into `[u8]` outside its standard library. Users only get the operations that SDK provides, or a copy.
-- Setting an empty value removes the header. Envoy v1.40.2 does this, although `abi.h` only says so for a null value.
+- To pass a list of headers to Envoy, SDK copies them into one buffer and calculates the address of each name and value. Blood 0.0.26 refuses a struct that contains a slice. SDK gets the address of the buffer from the return value of `memcpy`, and keeps the buffer alive until Envoy has read it.
+- Setting an empty value removes the header. Envoy v1.40.2 does this, although `abi.h` only says so for a null value. Adding an empty value is refused.
 - `get_request_header` returns the first value of a header. A filter that checks credentials must not ignore the others, and should use `get_request_header_values`.
 
 ## Tested

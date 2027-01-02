@@ -64,6 +64,10 @@ expect "all values of a repeated header are read" "200 3:one:true [one][two]" 10
   -H "x-probe: read" -H "x-in: one" -H "x-in: two"
 expect "setting an empty value removes the header" "200 missing" 10003 -H "x-probe: set-empty" -H "x-in: one"
 expect "removing deletes all values" "200 missing" 10003 -H "x-probe: remove" -H "x-in: one" -H "x-in: two"
+expect "adding a value keeps the others, and an empty one is refused" "200 3:one:true [one][two] true false" 10003 \
+  -H "x-probe: add" -H "x-in: one"
+expect "all request headers are listed" "200 [x-in-a=1][x-in-b=][x-in-a=two words]" 10003 \
+  -H "x-probe: list" -H "x-in-a: 1" -H "x-in-b;" -H "x-in-a: two words"
 expect_counter "a counter starts at 0" 0 e2e_probes
 expect "a filter can add to a counter" "200 true" 10003 -H "x-probe: count"
 expect "another filter can add to the same counter" "200 true" 10003 -H "x-probe: count"
@@ -72,11 +76,18 @@ expect "send_response does not reach the upstream" "403 " 10003 -H "x-probe: res
 body=$(curl -sS -m 10 -H "x-probe: respond" "http://$(docker port "$id" 10003/tcp | head -n 1)/")
 [ "$body" = "denied" ] || fail "send_response: got the body '$body'"
 echo "ok: send_response sends the body"
+sent=$(curl -sS -m 10 -i -H "x-probe: respond" "http://$(docker port "$id" 10003/tcp | head -n 1)/" | tr -d '\r' | grep -E '^x-(sent|empty):' | tr '\n' '|')
+[ "$sent" = "x-sent: one|x-sent: two words|x-empty: |" ] || fail "send_response: got the headers '$sent'"
+echo "ok: send_response sends the headers"
+expect "send_response works without headers" "403 " 10003 -H "x-probe: respond-plain"
 expect "api-key denies a request without a key" "401 " 10006
 expect "api-key denies a wrong key" "401 " 10006 -H "x-api-key: wrong"
 expect "api-key denies a repeated key" "401 " 10006 -H "x-api-key: secret" -H "x-api-key: secret"
 expect "api-key lets the right key through" "200 " 10006 -H "x-api-key: secret"
 expect_counter "api-key counts only the denied requests" 3 api_key_denied
+auth=$(curl -sS -m 10 -o /dev/null -w '%header{www-authenticate}' "http://$(docker port "$id" 10006/tcp | head -n 1)/")
+[ "$auth" = "ApiKey" ] || fail "api-key: got www-authenticate '$auth'"
+echo "ok: api-key tells the client how to authenticate"
 key=$(curl -sS -m 10 -o /dev/null -w '%header{x-upstream-key}' -H "x-api-key: secret" \
   "http://$(docker port "$id" 10006/tcp | head -n 1)/")
 case "$key" in key: | key:-) echo "ok: api-key does not send the key to the upstream" ;; *) fail "the upstream saw '$key'" ;; esac
@@ -84,6 +95,9 @@ docker logs "$id" 2>&1 | grep -q "\[info\]\[dynamic_modules\].*api-key: denied a
 echo "ok: filters write to Envoy's log"
 expect_result "state is kept until the response" "200 count-2" 10001
 expect_result "response headers are read" "200 3:one:true [one][two]" 10003 -H "x-probe: response-read"
+expect_result "adding a value keeps the others in the response" "200 3:one:true [one][two][three]" 10003 \
+  -H "x-probe: response-add"
+expect_result "all response headers are listed" "200 [x-up=one][x-up=two][x-upstream-key=key:]" 10003 -H "x-probe: response-list"
 expect_result "removing deletes all values of a response header" "200 missing" 10003 -H "x-probe: response-remove"
 status=0
 curl -sS -m 10 -o /dev/null -H "x-probe: response-trap" "http://$(docker port "$id" 10003/tcp | head -n 1)/" 2>/dev/null || status=$?

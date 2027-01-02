@@ -16,6 +16,10 @@ pub fn Stream.new(envoy: u64) -> Stream {
 @derive(Copy)
 pub struct HeaderValue { priv owner: view Stream, priv buffer: envoysdk.abi.EnvoyBuffer }
 
+// A header of a list. Names are in lower case.
+@derive(Copy)
+pub struct Header { name: HeaderValue, value: HeaderValue }
+
 // Returns the first value if the header is repeated. Use get_request_header_values where the others
 // matter, such as for credentials.
 pub fn Stream.get_request_header(s: view Stream, key: str) -> Option<HeaderValue> needs { HeaderOps } {
@@ -35,6 +39,26 @@ pub fn Stream.get_request_header_values(s: view Stream, key: str) -> Vec<HeaderV
         }
     }
     values
+}
+
+// Returns every header in order, including pseudo headers such as :path. To change headers in a
+// loop over the list, copy the names first.
+pub fn Stream.get_request_headers(s: view Stream) -> Vec<Header> needs { HeaderOps } {
+    let headers: Vec<Header> = []
+    for h in HeaderOps.all(s.envoy, .Request) {
+        headers.push(Header {
+            name: HeaderValue { owner: s, buffer: h.name },
+            value: HeaderValue { owner: s, buffer: h.value },
+        })
+    }
+    headers
+}
+
+// Adds a value and keeps the ones that the header already has. Returns false if Envoy refused, which it
+// does for an empty value.
+pub fn Stream.add_request_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps } {
+    s.epoch = s.epoch + 1
+    HeaderOps.add(s.envoy, .Request, key, value)
 }
 
 // Replaces all values of the header, or adds it. Envoy removes the header if the value is empty.
@@ -71,6 +95,26 @@ pub fn Stream.get_response_header_values(s: view Stream, key: str) -> Vec<Header
     values
 }
 
+// Returns every header in order, including pseudo headers such as :status. To change headers in a
+// loop over the list, copy the names first.
+pub fn Stream.get_response_headers(s: view Stream) -> Vec<Header> needs { HeaderOps } {
+    let headers: Vec<Header> = []
+    for h in HeaderOps.all(s.envoy, .Response) {
+        headers.push(Header {
+            name: HeaderValue { owner: s, buffer: h.name },
+            value: HeaderValue { owner: s, buffer: h.value },
+        })
+    }
+    headers
+}
+
+// Adds a value and keeps the ones that the header already has. Returns false if Envoy refused, which it
+// does for an empty value.
+pub fn Stream.add_response_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps } {
+    s.epoch = s.epoch + 1
+    HeaderOps.add(s.envoy, .Response, key, value)
+}
+
 // Replaces all values of the header, or adds it. Envoy removes the header if the value is empty.
 // Returns false if Envoy refused.
 pub fn Stream.set_response_header(mut s: Stream, key: str, value: str) -> bool needs { HeaderOps } {
@@ -84,10 +128,11 @@ pub fn Stream.remove_response_header(mut s: Stream, key: str) -> bool needs { He
     HeaderOps.remove(s.envoy, .Response, key)
 }
 
-// Answers the request. The hook must return .StopIteration afterwards.
-pub fn Stream.send_response(mut s: Stream, status: u32, body: str) needs { ReplyOps } {
+// Answers the request. The hook must return .StopIteration afterwards. Envoy adds content-length, and
+// content-type if `headers` does not have it.
+pub fn Stream.send_response(mut s: Stream, status: u32, body: str, headers: [(str, str)] = []) needs { ReplyOps } {
     s.epoch = s.epoch + 1
-    ReplyOps.send(s.envoy, status, body)
+    ReplyOps.send(s.envoy, status, body, headers)
 }
 
 pub fn HeaderValue.len(v: view HeaderValue) -> u64 { v.buffer.len }
@@ -107,6 +152,8 @@ pub enum HeaderKind { Request, Response }
 pub service HeaderOps {
     fn count(envoy: u64, kind: HeaderKind, key: str) -> u64
     fn get(envoy: u64, kind: HeaderKind, key: str, index: u64) -> Option<envoysdk.abi.EnvoyBuffer>
+    fn all(envoy: u64, kind: HeaderKind) -> Vec<envoysdk.abi.EnvoyHeader>
+    fn add(envoy: u64, kind: HeaderKind, key: str, value: str) -> bool
     fn set(envoy: u64, kind: HeaderKind, key: str, value: str) -> bool
     fn remove(envoy: u64, kind: HeaderKind, key: str) -> bool
     fn equals(buffer: envoysdk.abi.EnvoyBuffer, other: str) -> bool
@@ -114,7 +161,7 @@ pub service HeaderOps {
 }
 
 pub service ReplyOps {
-    fn send(envoy: u64, status: u32, body: str)
+    fn send(envoy: u64, status: u32, body: str, headers: [(str, str)])
 }
 
 // Everything that a filter can need. hooks.blood lists this, so that it does not change when a filter

@@ -45,6 +45,13 @@ fn read(stream: view envoysdk.Stream) -> str needs { envoysdk.HeaderOps } {
     "${first} ${all}"
 }
 
+// The names and values of the headers that start with `prefix`.
+fn list(headers: Vec<envoysdk.Header>, prefix: str) -> str needs { envoysdk.HeaderOps } {
+    let all = ""
+    for h in headers { if text(h.name).starts_with(prefix) { all = "${all}[${text(h.name)}=${text(h.value)}]" } }
+    all
+}
+
 fn read_response(stream: view envoysdk.Stream) -> str needs { envoysdk.HeaderOps } {
     let first = match stream.get_response_header("x-up") {
         .Some(v) => "${v.len()}:${text(v)}:${v.equals("one")}",
@@ -70,10 +77,21 @@ pub layer Probe.HttpFilter(f: Probe): envoysdk.HttpFilter
             let _ = stream.remove_request_header("x-in")
             let seen = read(stream)
             let _ = stream.set_request_header("x-blood", seen)
+        } else if probe == "add" {
+            let added = stream.add_request_header("x-in", "two")
+            let empty = stream.add_request_header("x-in", "")
+            let seen = read(stream)
+            let _ = stream.set_request_header("x-blood", "${seen} ${added} ${empty}")
+        } else if probe == "list" {
+            let seen = list(stream.get_request_headers(), "x-in")
+            let _ = stream.set_request_header("x-blood", seen)
         } else if probe == "count" {
             let counted = stream.increment(f.probes, 2)
             let _ = stream.set_request_header("x-blood", "${counted}")
         } else if probe == "respond" {
+            stream.send_response(403, "denied", [("x-sent", "one"), ("X-Sent", "two words"), ("x-empty", "")])
+            return .StopIteration
+        } else if probe == "respond-plain" {
             stream.send_response(403, "denied")
             return .StopIteration
         }
@@ -84,9 +102,15 @@ pub layer Probe.HttpFilter(f: Probe): envoysdk.HttpFilter
         let probe = match stream.get_request_header("x-probe") { .Some(v) => text(v), .None => "" }
         if probe == "response-remove" {
             let _ = stream.remove_response_header("x-up")
+        } else if probe == "response-add" {
+            let _ = stream.add_response_header("x-up", "three")
         } else if probe == "response-trap" {
             let items: Vec<u64> = []
             let _ = stream.set_response_header("x-result", "${items[0]}")
+        } else if probe == "response-list" {
+            let seen = list(stream.get_response_headers(), "x-up")
+            let _ = stream.set_response_header("x-result", seen)
+            return .Continue
         } else if probe != "response-read" {
             return .Continue
         }
